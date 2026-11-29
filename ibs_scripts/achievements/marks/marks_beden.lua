@@ -13,6 +13,7 @@ local game = Game()
 
 --"存档修正"重进房间自动重置错误道具(包括错误技)
 mod:AddCallback(ModCallbacks.MC_POST_NEW_ROOM, function()
+	if not mod:GetIBSData('persis')['correctedData'] then return end
 	if not mod:GetIBSData('persis')['BEden'].MegaSatan then return end
 	if game:GetRoom():IsFirstVisit() then return end
 	if PlayerManager.AnyoneHasCollectible(721) then return end

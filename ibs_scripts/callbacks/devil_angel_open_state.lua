@@ -58,7 +58,7 @@ function DevilAngelOpenState:AfterBoss()
 		local stage = level:GetStage()
 		
 		--非回溯线,2到8层,非见证者房间,最后一个Boss房
-		if (not level:IsAscent()) and (stage >= 2 and stage <= 8) and (room:GetBossID() ~= 88) and room:IsCurrentRoomLastBoss() then
+		if (not level:IsAscent()) and (stage >= ((level:GetCurses() & LevelCurse.CURSE_OF_LABYRINTH > 0 and 1) or 2) and stage <= 8) and (room:GetBossID() ~= 88) and room:IsCurrentRoomLastBoss() then
 			local devil,angel = self:CheckDAOpen()
 			
 			--二元性(检测并不完善)

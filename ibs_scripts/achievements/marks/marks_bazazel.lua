@@ -30,9 +30,10 @@ Lamb = {
 	PaperNames = {'mms'},
 	Trinkets = {IBS_TrinketID.MMS},
 },
--- MegaSatan = {
-	-- PaperNames = {''},
--- },
+MegaSatan = {
+	PaperNames = {'pill'},
+	Pills = {IBS_PocketID.Kyushin}
+},
 BossRush = {
 	PaperNames = {'calocybe_gambosa'},
 	Items = {IBS_ItemID.CalocybeGambosa},

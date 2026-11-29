@@ -131,7 +131,8 @@ function HyperBlock:OnRoomCleaned()
 			for slot = 0,2 do
 				if player:GetActiveItem(slot) == (self.ID) then
 					local varData = player:GetActiveItemDesc(slot).VarData
-					player:SetActiveVarData(math.max(0, varData-1), slot)				
+					player:SetActiveVarData(math.max(0, varData-1), slot)
+					player:FullCharge(slot)
 				end
 			end
 		end

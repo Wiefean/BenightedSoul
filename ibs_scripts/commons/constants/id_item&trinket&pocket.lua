@@ -289,8 +289,8 @@ DefensiveCrown = Isaac.GetTrinketIdByName("Defensive Crown"),
 
 }
 
---口袋物品ID(不包含药丸)
-mod.IBS_PocketID = {
+--卡牌ID
+mod.IBS_CardID = {
 CuZnD6 = Isaac.GetCardIdByName("ibs_czd6"),
 GoldenPrayer = Isaac.GetCardIdByName("ibs_goldenprayer"),
 StolenYear = Isaac.GetCardIdByName("ibs_stolen_year"),
@@ -316,3 +316,19 @@ BBeth = Isaac.GetCardIdByName("ibs_falsehood_bbeth"),
 BJBE = Isaac.GetCardIdByName("ibs_falsehood_bjbe"),
 
 }
+
+--药丸ID
+mod.IBS_PillID = {
+Kyushin = Isaac.GetPillEffectByName("Kyushin"),
+Kaspersky = Isaac.GetPillEffectByName("Kaspersky"),
+
+}
+
+--口袋物品ID(包含卡牌和药丸)
+mod.IBS_PocketID = {}
+for k,v in pairs(mod.IBS_CardID) do
+	mod.IBS_PocketID[k] = v
+end	
+for k,v in pairs(mod.IBS_PillID) do
+	mod.IBS_PocketID[k] = v
+end	

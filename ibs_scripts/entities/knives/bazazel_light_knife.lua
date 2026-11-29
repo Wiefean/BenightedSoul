@@ -11,12 +11,24 @@ local BAzazelLightKnife = mod.IBS_Class.Entity{
 }
 
 BAzazelLightKnife.BaseRadius = 20 --一个网格为40像素,直径40即可覆盖一个网格
---距离倍率由引弹统一计算,透明刀不能以圣光父实体为原点再次进行原生距离结算
-BAzazelLightKnife.SuppressedTearFlags = TearFlags.TEAR_SHRINK | TearFlags.TEAR_GROW
 BAzazelLightKnife.MulliganInfo = {
 	GuppyRollRange = 2,
 	MulliganRollRange = 6,
 }
+
+function BAzazelLightKnife:FindSourceTear(light)
+	local current = light
+	for _ = 1, 32 do
+		if not current or not current:Exists() then return nil end
+		local data = self._Ents:GetTempData(current)
+		local sourceTear = data.InvertedCrossSourceTear
+		if sourceTear and sourceTear:Exists() then
+			return sourceTear:ToTear()
+		end
+		current = current.Parent or current.SpawnerEntity
+	end
+	return nil
+end
 
 function BAzazelLightKnife:Spawn(light, player)
 	if not light then return nil end
@@ -30,12 +42,16 @@ function BAzazelLightKnife:Spawn(light, player)
 	if player then
 		knife:AddTearFlags(player.TearFlags)
 	end
-	knife:ClearTearFlags(self.SuppressedTearFlags)
+	local sourceTear = self:FindSourceTear(light)
+	if sourceTear then
+		knife:AddTearFlags(sourceTear.TearFlags)
+	end
 	--AddTearFlags后重新写入,并保留供受击回调覆盖原生刀固定结算的准确数值
 	knife.CollisionDamage = light.CollisionDamage
 	local data = self._Ents:GetTempData(knife)
 	data.BAzazelLightDamage = light.CollisionDamage
 	data.BAzazelLightPlayer = player
+	data.BAzazelLightSourceTear = sourceTear
 	return knife
 end
 
@@ -46,7 +62,6 @@ function BAzazelLightKnife:OnUpdate(knife)
 	if light and light:Exists() then
 		knife.Position = light.Position
 		knife.Size = self.BaseRadius * light.Scale
-		knife:ClearTearFlags(self.SuppressedTearFlags)
 		knife.CollisionDamage = light.CollisionDamage
 		self._Ents:GetTempData(knife).BAzazelLightDamage = light.CollisionDamage
 	end

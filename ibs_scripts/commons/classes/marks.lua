@@ -181,6 +181,23 @@ local Marks = mod.Class(Component, function(self, playerID, info_tbl)
 	end
 	self:AddPriorityCallback(ModCallbacks.MC_GET_CARD, CallbackPriority.IMPORTANT, 'AvoidLockedPockets')
 
+	--避免从池中抽取未解锁药丸
+	function self:AvoidLockedPills(id, pillColor)
+		--测试模式不生效
+		if not mod._Debug then
+			for mark,v in pairs(self.Info) do
+				if self:IsLocked(mark) and v.Pills then
+					for _,_id in pairs(v.Pills) do
+						if _id == id then
+							return RNG(id + pillColor):RandomInt(0,49)
+						end
+					end
+				end
+			end
+		end
+	end
+	self:AddPriorityCallback(ModCallbacks.MC_GET_PILL_EFFECT, CallbackPriority.IMPORTANT, 'AvoidLockedPills')
+
 
 	------------------
 	--以下为打标系统--

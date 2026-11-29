@@ -10,8 +10,10 @@ local BAzazelCrackTheSkyMark = mod.IBS_Class.Effect{
 }
 
 BAzazelCrackTheSkyMark.Duration = 5 * 30
-BAzazelCrackTheSkyMark.DamageMultiplier = 2
-BAzazelCrackTheSkyMark.DamageBonus = 3
+BAzazelCrackTheSkyMark.DamageMultiplier = 1.5
+BAzazelCrackTheSkyMark.DamageBonus = 2
+BAzazelCrackTheSkyMark.BirthrightDamageMultiplier = 2
+BAzazelCrackTheSkyMark.BirthrightDamageBonus = 3
 BAzazelCrackTheSkyMark.NonHolyDamageBonus = 0.3
 
 --印记扩展由全场任意持有长子权的昧az启用,不限于施加标记的玩家
@@ -182,10 +184,13 @@ function BAzazelCrackTheSkyMark:IsHolyLightSource(entity)
 end
 
 function BAzazelCrackTheSkyMark:GetMarkedDamage(target, damage)
+	if self:GetBirthrightBAzazel() then
+		return damage * self.BirthrightDamageMultiplier + self.BirthrightDamageBonus
+	end
 	return damage * self.DamageMultiplier + self.DamageBonus
 end
 
---圣光伤害及全场长子权沿用原增幅;无长子权时非圣光伤害附加施加者30%面板
+--普通异端圣光已削弱,全场长子权仍沿用原增幅
 function BAzazelCrackTheSkyMark:OnTakeDamage(entity, amount, flag, source, countdown)
 	if amount <= 0 or not self._Ents:IsEnemy(entity) then return end
 	local mark = self:GetMark(entity)

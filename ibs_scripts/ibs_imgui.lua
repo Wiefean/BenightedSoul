@@ -5,6 +5,8 @@ local IBS_PlayerKey = mod.IBS_PlayerKey
 local IBS_ItemID = mod.IBS_ItemID
 local IBS_TrinketID = mod.IBS_TrinketID
 local IBS_PocketID = mod.IBS_PocketID
+local IBS_CardID = mod.IBS_CardID
+local IBS_PillID = mod.IBS_PillID
 local IBS_Curse = mod.IBS_Curse
 local Translations = mod.IBS_Lib.Translations
 local Screens = mod.IBS_Lib.Screens
@@ -451,13 +453,13 @@ MakeCharacterBar(IBS_PlayerKey.BSamson, Language('参孙', 'Samson'), {
 	-- FINISHED = {'secret_histories'},
 })
 MakeCharacterBar(IBS_PlayerKey.BAzazel, Language('阿撒泻勒', 'Azazel'), {
-	Unlocked = Language('在挑战"褪色"中进入天使房三次以解锁', 'Enter Angel Room for 3 tiems in challenge "Faded" to unlock'),
+	Unlocked = Language('在挑战"褪色"(Faded)中进入天使房三次以解锁', 'Enter Angel Room for 3 tiems in challenge "Faded" to unlock'),
 	Heart = Language('解锁 "命运纠缠"', 'For "Entanglement"'),
 	Isaac = Language('解锁 "赎罪仪式"', 'For "Atonement Ceremony"'),
 	BlueBaby = Language('解锁 "悠悠"', 'For "MM"'),
 	Satan = Language('解锁 "阿撒泻勒的旷野"', 'For "Azazel The Wild"'),
 	Lamb = Language('解锁 "愤怒的悠悠"', 'For "MMS"'),
-	-- MegaSatan = Language('解锁 ""', 'For ""'),
+	MegaSatan = Language('解锁 "延迟救心丸"', 'For "Kyushin"'),
 	BossRush = Language('解锁 "圣乔治蘑菇"', 'For "Calocybe gambosa"'),
 	Delirium = Language('解锁 "猎巫时节"', 'For "Witch-Hunting Season"'),
 	Witness = Language('解锁 "根系之仪"', 'For "Rites of The Roots"'),
@@ -467,19 +469,19 @@ MakeCharacterBar(IBS_PlayerKey.BAzazel, Language('阿撒泻勒', 'Azazel'), {
 },
 {
 	Unlocked = {'bazazel_unlock'},
-	-- Heart = {'dmg_transmitter'},
-	-- Isaac = {'peace_pipe'},
-	-- BlueBaby = {'spirit_poop'},
-	-- Satan = {'luck_enchantment'},
-	-- Lamb = {'signature_move'},
-	-- MegaSatan = {'choose'},
-	-- BossRush = {'armageddon'},
-	-- Hush = {'bsamson_falsehood'},
-	-- Delirium = {'posture'},
-	-- Witness = {'bulky_worm'},
-	-- Beast = {'loong'},
-	-- Greed = {'maw_bank'},
-	-- FINISHED = {'secret_histories'},
+	Heart = {'entanglement'},
+	Isaac = {'atonement_ceremony'},
+	BlueBaby = {'mm'},
+	Satan = {'azazel_the_wild'},
+	Lamb = {'mms'},
+	MegaSatan = {'pill'},
+	BossRush = {'calocybe_gambosa'},
+	Hush = {'bazazel_falsehood'},
+	Delirium = {'witch_hunting_season'},
+	Witness = {'rites_of_the_roots'},
+	Beast = {'a_drop_of_blood'},
+	Greed = {'on_the_pyre'},
+	FINISHED = {'blessing_of_michael'},
 })
 MakeCharacterBar(IBS_PlayerKey.BEden, Language('伊甸', 'Eden'), {
 	Unlocked = Language('伊甸/堕化伊甸在开局留在初始房间等待2分钟左右以解锁', 'Eden / Tainted Eden stays in the starting room at the start of a run for about 2 minutes to unlock'),
@@ -904,15 +906,16 @@ do
 	
 	ImGui.AddElement(_SettingTabI, '', ImGuiElement.SeparatorText)
 	
-	MakeCheckBox(_SettingTabI, 'item_noPocket', Language('禁用口袋物品', 'Disable Pockets') )
+	--卡牌禁用栏
+	MakeCheckBox(_SettingTabI, 'item_noCard', Language('禁用卡牌', 'Disable Cards') )
 	do
-		local header = _SettingTabI..'_pocket'
-		ImGui.AddElement(_SettingTabI, header, ImGuiElement.CollapsingHeader, Language('禁用口袋物品列表', 'Disabled Pockets'))
+		local header = _SettingTabI..'_card'
+		ImGui.AddElement(_SettingTabI, header, ImGuiElement.CollapsingHeader, Language('禁用卡牌列表', 'Disabled Cards'))
 		
 		local cache = {}
 		
 		if LANG == 'zh' then
-			for k,id in pairs(IBS_PocketID) do
+			for k,id in pairs(IBS_CardID) do
 				local itemConfig = config:GetCard(id)
 				if itemConfig then
 					local name = ""
@@ -924,7 +927,7 @@ do
 				end
 			end
 		else
-			for k,id in pairs(IBS_PocketID) do
+			for k,id in pairs(IBS_CardID) do
 				local itemConfig = config:GetCard(id)
 				if itemConfig then				
 					local name = itemConfig.Name or ""
@@ -957,14 +960,14 @@ do
 			end
 			
 			ImGui.AddCallback(box, ImGuiCallback.Render, function()
-				ImGui.UpdateData(box, ImGuiData.Value, mod:GetIBSData('persis').item_noPocket_list[KEY] or false)
+				ImGui.UpdateData(box, ImGuiData.Value, mod:GetIBSData('persis').item_noCard_list[KEY] or false)
 			end)
 			ImGui.AddCallback(box, ImGuiCallback.Edited, function()
 				if not IsSaveslotLoaded() then
 					return
 				end
 
-				local data = mod:GetIBSData('persis').item_noPocket_list
+				local data = mod:GetIBSData('persis').item_noCard_list
 				if data[KEY] then
 					data[KEY] = nil
 				else
@@ -975,6 +978,81 @@ do
 		end	
 	end		
 	
+	ImGui.AddElement(_SettingTabI, '', ImGuiElement.SeparatorText)
+	
+	--药丸禁用栏
+	MakeCheckBox(_SettingTabI, 'item_noPill', Language('禁用药丸', 'Disable Pills') )
+	do
+		local header = _SettingTabI..'_pill'
+		ImGui.AddElement(_SettingTabI, header, ImGuiElement.CollapsingHeader, Language('禁用药丸列表', 'Disabled Pills'))
+		
+		local cache = {}
+		
+		if LANG == 'zh' then
+			for k,id in pairs(IBS_PillID) do
+				local itemConfig = config:GetPillEffect(id)
+				if itemConfig then
+					local name = ""
+					local i = Translations["zh"]["Pocket"][id]
+					if i then
+						name = i.Name
+					end
+					table.insert(cache, {Key = k, Name = name, ID = id})
+				end
+			end
+		else
+			for k,id in pairs(IBS_PillID) do
+				local itemConfig = config:GetPillEffect(id)
+				if itemConfig then				
+					local name = itemConfig.Name or ""
+					table.insert(cache, {Key = k, Name = name, ID = id})
+				end
+			end	
+		end
+		
+		--按id升序
+		table.sort(cache, function(a,b)
+			return (a.ID < b.ID)
+		end)		
+		
+		--创建勾选框
+		local num = 1
+		local MaxNum = (LANG == 'zh' and 4) or 3
+		local last = #cache
+		for k,v in ipairs(cache) do
+			local KEY = v.Key
+			local box = header..'_'..KEY
+			ImGui.AddCheckbox(header, box, v.Name)
+			
+			if k ~= last then
+				if num < MaxNum then
+					num = num + 1
+					ImGui.AddElement(header, '', ImGuiElement.SameLine)
+				else
+					num = 1
+				end
+			end
+			
+			ImGui.AddCallback(box, ImGuiCallback.Render, function()
+				ImGui.UpdateData(box, ImGuiData.Value, mod:GetIBSData('persis').item_noPill_list[KEY] or false)
+			end)
+			ImGui.AddCallback(box, ImGuiCallback.Edited, function()
+				if not IsSaveslotLoaded() then
+					return
+				end
+
+				local data = mod:GetIBSData('persis').item_noPill_list
+				if data[KEY] then
+					data[KEY] = nil
+				else
+					data[KEY] = true
+				end
+				mod:SaveIBSData()
+			end)
+		end	
+	end	
+	
+	--从道具池移除禁用的道具和饰品
 	mod:AddPriorityCallback(ModCallbacks.MC_POST_GAME_STARTED, CallbackPriority.IMPORTANT, function(_,isContinue)
 		if not isContinue then
 			local data = mod:GetIBSData('persis')
@@ -997,6 +1075,7 @@ do
 		end	
 	end)
 	
+	--避免从池中抽取禁用的道具
 	mod:AddPriorityCallback(ModCallbacks.MC_POST_GET_COLLECTIBLE, CallbackPriority.IMPORTANT, function(_,id, pool, decrease, seed)
 		local data = mod:GetIBSData('persis')
 		if data["item_noItem"] then
@@ -1010,6 +1089,7 @@ do
 		end
 	end)
 
+	--避免从池中抽取禁用的饰品
 	mod:AddPriorityCallback(ModCallbacks.MC_GET_TRINKET, CallbackPriority.IMPORTANT, function(_,id)
 		local data = mod:GetIBSData('persis')
 		if data["item_noTrinket"] then
@@ -1023,13 +1103,26 @@ do
 		end
 	end)
 
+	--避免从池中抽取禁用的卡牌
 	mod:AddPriorityCallback(ModCallbacks.MC_GET_CARD, CallbackPriority.IMPORTANT, function(_,rng, id, includePlayingCards, includeRunes, onlyRunes)
 		local data = mod:GetIBSData('persis')
-		if data["item_noPocket"] then
-			for KEY,_id in pairs(IBS_PocketID) do
-				if _id == id and data.item_noPocket_list[KEY] then
+		if data["item_noCard"] then
+			for KEY,_id in pairs(IBS_CardID) do
+				if _id == id and data.item_noCard_list[KEY] then
 					local itemPool = game:GetItemPool()
 					return itemPool:GetCard(rng:Next(), includePlayingCards, includeRunes, onlyRunes)
+				end
+			end
+		end
+	end)
+	
+	--避免从池中抽取禁用的药丸
+	mod:AddPriorityCallback(ModCallbacks.MC_GET_PILL_EFFECT, CallbackPriority.IMPORTANT, function(_,id, pillColor)
+		local data = mod:GetIBSData('persis')
+		if data["item_noPill"] then
+			for KEY,_id in pairs(IBS_PillID) do
+				if _id == id and data.item_noPill_list[KEY] then
+					return RNG(id + pillColor):RandomInt(0,49)
 				end
 			end
 		end
@@ -1074,6 +1167,7 @@ end
 	
 ----↓杂项栏相关↓----
 do
+	MakeCheckBox(_SettingTabG, 'correctedData', Language('"存档修正"效果', '"Corrected Data" effect'), Language('是否启用昧化伊甸解锁的机制"存档修正"', 'The mechanic unlocked by Benighted Eden') )
 	MakeCheckBox(_SettingTabG, 'envyDisguise', Language('女疾女户伪装', "Ennnnnnvyyyyyy's disguise") )
 	MakeCheckBox(_SettingTabG, 'envyJS', Language('女疾女户跳脸', "Ennnnnnvyyyyyy's jump scare") )
 	MakeCheckBox(_SettingTabG, 'otto', Language('女疾女户特殊跳脸音效', "Ennnnnnvyyyyyy's special jump scare sfx") )
@@ -1259,8 +1353,28 @@ do
 			return
 		end
 
-		local room = game:GetRoom()
-		Isaac.Spawn(5, 350, INT+32768, room:FindFreePickupSpawnPosition(room:GetCenterPos(), 0, true), Vector.Zero, nil)
+		local itemConfig = config:GetTrinket(INT)
+		if itemConfig then		
+			local room = game:GetRoom()
+			Isaac.Spawn(5, 350, INT+32768, room:FindFreePickupSpawnPosition(room:GetCenterPos(), 0, true), Vector.Zero, nil)
+		end
+	end)
+
+	ImGui.AddElement(_DebugTab1, '', ImGuiElement.SameLine)
+
+	--大药丸按钮
+	ImGui.AddButton(_DebugTab1, _DebugTab1..'_HorsePill', Language('大药丸', 'Horse Pill'), function()	
+		if not IsInRun() then
+			return
+		end
+
+		local itemConfig = config:GetPillEffect(INT)
+		if itemConfig then	
+			local itemPool = game:GetItemPool()
+			local pillColor = itemPool:ForceAddPillEffect(INT)	
+			local room = game:GetRoom()
+			Isaac.Spawn(5, 70, pillColor+2048, room:FindFreePickupSpawnPosition(room:GetCenterPos(), 0, true), Vector.Zero, nil)
+		end
 	end)
 
 	ImGui.AddElement(_DebugTab1, '', ImGuiElement.SameLine)
@@ -1271,8 +1385,11 @@ do
 			return
 		end
 
-		local player = Isaac.GetPlayer(playerIdx)
-		player:SetPocketActiveItem(INT, ActiveSlot.SLOT_POCKET, true)
+		local itemConfig = config:GetCollectible(INT)
+		if itemConfig then	
+			local player = Isaac.GetPlayer(playerIdx)
+			player:SetPocketActiveItem(INT, ActiveSlot.SLOT_POCKET, true)
+		end
 	end)
 
 	--硬币按钮
@@ -2010,8 +2127,10 @@ do
 		item_noItem_list = true, --禁用道具列表
 		item_noTrinket = false, --禁用饰品
 		item_noTrinket_list = true, --禁用饰品列表
-		item_noPocket = false, --禁用口袋物品
-		item_noPocket_list = true, --禁用口袋物品列表
+		item_noCard = false, --禁用卡牌
+		item_noCard_list = true, --禁用卡牌列表
+		item_noPill = false, --禁用药丸
+		item_noPill_list = true, --禁用药丸列表
 		trans_doormaker = true, --掌门
 		trans_bomber = true, --炸弹人
 		trans_abyss = true, --无底坑	
@@ -2025,7 +2144,8 @@ do
 		boss_temperance = true, --节制
 		boss_generosity = true, --慷慨
 		boss_kindness = true, --宽容
-		boss_humility = true, --谦逊		
+		boss_humility = true, --谦逊
+		correctedData = true, --存档修正效果
 		envyDisguise = true, --女疾女户伪装
 		envyJS = true, --女疾女户跳脸
 		--otto = false, --女疾女户OTTO硅胶(故意保留了这一部分)

@@ -1316,7 +1316,7 @@ local itemEID={
 	name='超能格挡',
 	info='获得3秒护盾，和一个魂石或伪忆'..
 		 '#即将受伤时充能1~3格，若满充能且伤害具有惩罚性则自动触发该道具效果'..
-		 '#三次可用；清理{{BossRoom}}Boss房后恢复一次'..
+		 '#三次可用；清理{{BossRoom}}头目房后恢复一次，并回满充能'..
 		 '#!!! {{ColorYellow}}次数耗尽后移除{{CR}}',
 	virtue='即将受伤时，额外充能1格',
 	belial='无特殊效果',
@@ -2099,8 +2099,8 @@ local trinketEID={
 
 [IBS_TrinketID.GamblersEye]={
 	name='赌徒之眼',
-	info='接触品质低于{{Quality1}}1的非任务道具会将其重置，但有20%概率消失',
-	mult={findReplace = {'{{Quality1}}1', '{{Quality2}}2', '{{Quality2}}2'}}
+	info='接触{{Quality1}}品质1及以下的非任务道具会将其重置#如果重置出品质更低的道具，将其给予角色',
+	mult={findReplace = {'{{Quality1}}品质1', '{{Quality2}}品质2', '{{Quality3}}品质3'}}
 },
 
 [IBS_TrinketID.BaconSaver]={
@@ -2720,6 +2720,28 @@ local cardEID={
 
 }
 --------------------------------------------------------
+--------------------------药丸--------------------------
+--------------------------------------------------------
+local pillEID={
+
+[IBS_PocketID.Kyushin] = {
+	name='延迟救心丸',
+	info='生成一个随机心#若之前使用过该胶囊，移除1{{BrokenHeart}}碎心，并额外生成一个随机心',
+	horseInfo='生成两个随机心#移除1{{BrokenHeart}}碎心',
+	class="2+",
+	mimicCharge = 6,
+},
+
+[IBS_PocketID.Kaspersky] = {
+	name='卡巴斯基',
+	info='重置损坏的机器',
+	horseInfo='将损坏的机器变为{{CraneGame}}娃娃机',
+	class="1+",
+	mimicCharge = 4,
+},
+
+}
+--------------------------------------------------------
 -----------------------可互动实体-----------------------
 --------------------------------------------------------
 local slotEID = {
@@ -2761,5 +2783,6 @@ return {
 	ItemEID = itemEID,
 	TrinketEID = trinketEID,
 	CardEID = cardEID,
+	PillEID = pillEID,
 	SlotEID = slotEID,
 }

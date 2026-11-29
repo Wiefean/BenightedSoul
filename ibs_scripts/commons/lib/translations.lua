@@ -1432,7 +1432,7 @@ Trinket = {
 
 },
 
---口袋物品(不包含药丸)
+--口袋物品
 Pocket = {
 	[IBS_PocketID.CuZnD6]={
 		Name='六面骰黄金典藏版',
@@ -1525,6 +1525,16 @@ Pocket = {
 		Desc='名分 「融合解除」'
 	},
 	
+	--药丸
+	[IBS_PocketID.Kyushin]={
+		Name='延迟救心丸',
+		IsPill = true,
+	},	
+	[IBS_PocketID.Kaspersky]={
+		Name='卡巴斯基',
+		IsPill = true,
+	},	
+	
 	
 },
 
@@ -1583,12 +1593,19 @@ if LANG == 'zh' and not mod._Debug then
 		end
 	end
 	
-	--口袋物品(不包含药丸)
+	--口袋物品
 	for id,v in pairs(Translations[LANG].Pocket) do
-		local itemConfig = config:GetCard(id)
-		if itemConfig then
-			itemConfig.Name = v.Name
-			itemConfig.Description = v.Desc
+		if v.IsPill then
+			local itemConfig = config:GetPillEffect(id)
+			if itemConfig then
+				itemConfig.Name = v.Name
+			end
+		else		
+			local itemConfig = config:GetCard(id)
+			if itemConfig then
+				itemConfig.Name = v.Name
+				itemConfig.Description = v.Desc
+			end
 		end
 	end	
 end

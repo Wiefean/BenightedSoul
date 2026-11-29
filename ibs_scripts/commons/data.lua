@@ -117,8 +117,10 @@ local function Persis_Init() --此处可新增长久数据
 		item_noItem_list = {}, --禁用道具列表
 		item_noTrinket = false, --禁用饰品
 		item_noTrinket_list = {}, --禁用饰品列表
-		item_noPocket = false, --禁用口袋物品
-		item_noPocket_list = {}, --禁用口袋物品列表
+		item_noCard = false, --禁用卡牌
+		item_noCard_list = {}, --禁用卡牌列表
+		item_noPill = false, --禁用药丸
+		item_noPill_list = {}, --禁用药丸列表
 		--物品区结束--	
 		
 		
@@ -150,6 +152,7 @@ local function Persis_Init() --此处可新增长久数据
 		
 		
 		--杂项区开始--
+		correctedData = true, --存档修正效果
 		envyDisguise = true, --女疾女户伪装
 		envyJS = true, --女疾女户跳脸
 		otto = false, --女疾女户OTTO硅胶

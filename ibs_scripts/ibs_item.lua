@@ -326,6 +326,11 @@ mod.IBS_Pocket = {
 	BForgotten = Load('falsehoods.falsehood_bforgotten'),
 	BBeth = Load('falsehoods.falsehood_bbeth'),
 	BJBE = Load('falsehoods.falsehood_bjbe'),
+	
+	--药丸
+	Kyushin = Load('pills.kyushin'),
+	Kaspersky = Load('pills.kaspersky'),
+	
 }
 
 

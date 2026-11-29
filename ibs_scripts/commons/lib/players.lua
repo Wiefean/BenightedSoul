@@ -164,8 +164,8 @@ end
 
 --缓存角色位置,并在切换房间后自动复原(一般用于原地传送房间)
 local cachedPlayerPos = {}
-function Players:CachePosition(player)
-    table.insert(cachedPlayerPos, {Player = player, Pos = player.Position})
+function Players:CachePosition(player, pos)
+    table.insert(cachedPlayerPos, {Player = player, Pos = pos or player.Position})
 end
 mod:AddCallback(ModCallbacks.MC_POST_NEW_ROOM, function()
 	for k,v in pairs(cachedPlayerPos) do
@@ -503,6 +503,10 @@ end
 
 do --按键输入区
 
+--获取玩家的移动方向向量
+function Players:GetMovementVector(player)
+    return player:GetMovementJoystick():Normalized()
+end
 
 --获取玩家的射击瞄准方向向量
 function Players:GetAimingVector(player, ignoreMouse, mouseCenter)

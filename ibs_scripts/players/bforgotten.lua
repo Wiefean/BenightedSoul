@@ -48,7 +48,7 @@ end
 
 
 --角色更新
-function BForgotten:OnPlayerUpDate(player)
+function BForgotten:OnPlayerUpdate(player)
 	if player:GetPlayerType() ~= self.ID then return end
 	local data = self:GetTempData(player)
 	
@@ -61,7 +61,7 @@ function BForgotten:OnPlayerUpDate(player)
 	
 	player.Color = Color(1.5, 1.7, 2, 1, 0.05, 0.12, 0.2)
 end
-BForgotten:AddCallback(ModCallbacks.MC_POST_PLAYER_UPDATE, 'OnPlayerUpDate', 0)
+BForgotten:AddCallback(ModCallbacks.MC_POST_PLAYER_UPDATE, 'OnPlayerUpdate', 0)
 
 --可替换的眼泪列表
 BForgotten.TearToBoneList = {

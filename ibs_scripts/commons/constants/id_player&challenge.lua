@@ -13,11 +13,13 @@ BXXX = Isaac.GetPlayerTypeByName("Benighted ???"),
 BEve = Isaac.GetPlayerTypeByName("Benighted Eve"),
 BSamson = Isaac.GetPlayerTypeByName("Benighted Samson"),
 BAzazel = Isaac.GetPlayerTypeByName("Benighted Azazel"),
+BLazarus = Isaac.GetPlayerTypeByName("Benighted Lazarus"),
 BEden = Isaac.GetPlayerTypeByName("Benighted Eden"),
 BLost = Isaac.GetPlayerTypeByName("Benighted Lost"),
 BKeeper = Isaac.GetPlayerTypeByName("Benighted Keeper"),
 BApollyon = Isaac.GetPlayerTypeByName("Benighted Apollyon"),
 BForgotten = Isaac.GetPlayerTypeByName("Benighted Forgotten"),
+BBeth = Isaac.GetPlayerTypeByName("Benighted Bethany"),
 
 }
 

@@ -185,6 +185,68 @@ function Levels:IsRoomInMap(col, row)
 	return (col >= 0 and col <= 12) and (row >= 0 and row <= 12)
 end
 
+--房间区块计算,主要用于大房间,引用自东方mod穿墙簪
+do
+	--获取房间区块
+	function Levels:GetRoomChunk(pos)
+		local chunk = 0
+		if (pos.X > 580) then
+			chunk = chunk | 1
+		end
+		if (pos.Y > 420) then
+			chunk = chunk | 2
+		end
+		return chunk
+	end
+
+	--获取计算房间区块后的房间编号(判断进哪个门)
+	function Levels:GetChunkedRoomIndex(index, chunkOrPos)
+		local chunk = chunkOrPos
+		
+		if type(chunk) ~= "number" then
+			chunk = self:GetRoomChunk(chunkOrPos)
+		end
+	
+		if (chunk == 1) then
+			index = index + 1
+		elseif (chunk == 2) then
+			index = index + 13
+		elseif (chunk == 3) then
+			index = index + 14
+		end
+		return index
+	end
+
+	--获取全局位置(用于预计算在房间内的位置)
+	function Levels:GetGlobalPos(pos, roomIndex)
+		local chunk = self:GetRoomChunk(pos)
+		local roomX = roomIndex % 13
+		local roomY = math.floor(roomIndex / 13)
+		if (chunk & 1 > 0) then
+			pos.X = pos.X - 520
+			roomX = roomX + 1
+		end
+		if (chunk & 2 > 0) then
+			pos.Y = pos.Y - 280
+			roomY = roomY + 1
+		end
+		return pos + Vector(roomX * 520, roomY * 280)
+	end
+
+	--从全局位置获取在房间内的位置
+	function Levels:GetPosFromGlobalPos(pos, roomIndex)
+		local roomX = roomIndex % 13
+		local roomY = math.floor(roomIndex / 13)
+		return pos - Vector(roomX * 520, roomY * 280)
+	end
+	
+	--获取计算房间区块后的位置
+	function Levels:GetChunkedPos(pos, roomIndex)
+		return self:GetPosFromGlobalPos(self:GetGlobalPos(pos, roomIndex), roomIndex)
+	end
+end
+
+
 --获取当前楼层类型(主要用于获取普通房间)
 function Levels:GetStbType(rng)
 	local id = Isaac:GetCurrentStageConfigId()

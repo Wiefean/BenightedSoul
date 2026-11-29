@@ -469,6 +469,16 @@ for LANG,Table in pairs(IBS_EID) do
 		EID_ContentForGreed('ibsCardForGreed', Table.CardEID, 5, 300, LANG)
 		EID_ContentForTHI(Table.CardEID, LANG)
 	end
+	
+	do --药丸
+		for id,pill in pairs(Table.PillEID) do
+			EID:addPill(id, pill.info, pill.name, LANG)
+			EID:addHorsePill(id, pill.horseInfo, pill.name, LANG)
+			EID:addPillMetadata(id, pill.mimicCharge, pill.class)
+		end
+		EID_ContentForPlayer('ibsCardForPlayer', Table.PillEID, 5, 70, LANG)
+		EID_ContentForGreed('ibsCardForGreed', Table.PillEID, 5, 70, LANG)
+	end	
 
 	do --可互动实体
 		for variant,slot in pairs(Table.SlotEID) do

@@ -1,5 +1,41 @@
 -----------------------------------
 2026.11
+v0.13.6
+
+新角色：
+ 昧化拉撒路 (未完成)
+ 昧化伯大尼 (未完成)
+
+新药丸：
+ 延迟救心丸
+ 卡巴斯基
+
+调整：
+ <角色>
+ 昧化阿撒泻勒：能力更新
+ <道具>
+ 超能格挡：强化
+ <饰品>
+ 赌徒之眼：强化
+
+
+New Characters:
+ Benighted Lazarus (Unfinished)
+ Benighted Bethany (Unfinished)
+
+New Pills:
+ Kyushin
+ Kaspersky
+
+Adjustments:
+ <Character>
+ Benighted Azazel: Abilities update
+ <Item>
+ Hyper Block: Boost
+ <Trinket>
+ Gambler's Eye: Boost
+-----------------------------------
+2026.11
 v0.13.5
 
 新增禁用道具相关设置

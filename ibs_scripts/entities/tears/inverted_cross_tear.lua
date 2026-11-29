@@ -2,6 +2,7 @@
 
 local mod = Isaac_BenightedSoul
 local IBS_TearID = mod.IBS_TearID
+local game = Game()
 
 local sfx = SFXManager()
 
@@ -57,6 +58,20 @@ function InvertedCrossTear:SetTouchedFlags(tear, touched)
 	end
 end
 
+function InvertedCrossTear:RefreshLachryphagyFlag(tear, player)
+	local data = self:GetData(tear)
+	local shouldAbsorb = data.PlayerFired == true
+		and player
+		and player:Exists()
+		and player:HasCollectible(CollectibleType.COLLECTIBLE_LACHRYPHAGY)
+	if shouldAbsorb then
+		tear:AddTearFlags(TearFlags.TEAR_ABSORB)
+	else
+		tear:ClearTearFlags(TearFlags.TEAR_ABSORB)
+	end
+	return shouldAbsorb
+end
+
 function InvertedCrossTear:GetFamiliarAttackInfo(source)
 	local familiar = source and source:ToFamiliar()
 	return familiar and self.FamiliarAttackInfo[familiar.Variant] or nil
@@ -94,6 +109,7 @@ InvertedCrossTear.NeverRestoreTearFlags =
 	| TearFlags.TEAR_BIG_SPIRAL
 	| TearFlags.TEAR_ORBIT
 	| TearFlags.TEAR_BOOMERANG
+	| TearFlags.TEAR_ABSORB
 
 InvertedCrossTear.PermanentTearFlags = 0
 for flag, permanent in pairs(NeedClearedFlags) do
@@ -115,6 +131,14 @@ InvertedCrossTear.ConvertibleVariants = {
 	--[TearVariant.BONE] = true,
 	[TearVariant.MULTIDIMENSIONAL] = true,
 	[TearVariant.BELIAL] = true,
+	[TearVariant.STONE] = true,
+}
+
+InvertedCrossTear.KidneyStoneInfo = {
+	ScaleMultiplier = 1.5,
+	DamageMultiplier = 3,
+	FlightDistanceMultiplier = 2,
+	TearColor = Color(0.55, 0.28, 0.12, 1, 0, 0, 0),
 }
 
 InvertedCrossTear.EyeOfBelialInfo = {
@@ -123,15 +147,24 @@ InvertedCrossTear.EyeOfBelialInfo = {
 	Color = Color(1, 0, 0, 1, 0, 0, 0),
 }
 
+InvertedCrossTear.DeathsTouchInfo = {
+	BleedDuration = 5 * 30,
+}
+
 InvertedCrossTear.BlackFormInfo = {
 	ScaleMultiplier = 0.75,
-	SpeedMultiplier = 3,
-	FlightFrames = 60,
 	TearColor = Color(1, 0, 0, 1, 0, 0, 0),
 }
 
 InvertedCrossTear.MyReflectionInfo = {
 	CopyAlpha = 0.3,
+}
+
+InvertedCrossTear.CodeVisualInfo = {
+	FrameDuration = 1,
+	SpawnInitialOffset = 1,
+	SpawnOffsets = {0.8, 0.6, 0.4, 0.2, 0},
+	DisappearAlphas = {0.8, 0.6, 0.4, 0.2, 0},
 }
 
 --直接读取角色整局数据,避免角色模块与引弹模块相互加载
@@ -148,6 +181,7 @@ InvertedCrossTear.ScaleMultipliers = {
 	[CollectibleType.COLLECTIBLE_POLYPHEMUS] = 2,
 	[CollectibleType.COLLECTIBLE_SPIRIT_SWORD] = 1.5,
 	[CollectibleType.COLLECTIBLE_SACRED_HEART] = 1.5,
+	[CollectibleType.COLLECTIBLE_DEATHS_TOUCH] = 1.5,
 }
 InvertedCrossTear.ScaleMultiplierGroups = {
 	[CollectibleType.COLLECTIBLE_SOY_MILK] = 'Milk',
@@ -322,6 +356,14 @@ InvertedCrossTear.HolyLightInfo = {
 	MaxShotSpeed = 3,
 	DamageMul = 2, --玩家面板伤害倍率
 	AlphaMultiplier = 0.5, --圣光最终透明度倍率
+}
+
+InvertedCrossTear.GodheadInfo = {
+	HolyLightColors = {
+		Color(1, 0, 0, 1, 0, 0, 0),
+		Color(0, 1, 0, 1, 0, 0, 0),
+		Color(0, 0, 1, 1, 0, 0, 0),
+	},
 }
 
 function InvertedCrossTear:GetHolyLightColor(color)
@@ -634,6 +676,28 @@ function InvertedCrossTear:RefreshItemCompatData(tear, player, suppressHaemolacr
 	return data
 end
 
+function InvertedCrossTear:RefreshHolyLightColor(tear, player)
+	local data = self:GetData(tear)
+	data.HolyLightColor = nil
+	if data.HasMawOfTheVoid then
+		data.HolyLightColor = self.MawOfTheVoidInfo.Color
+	elseif data.HasHaemolacria then
+		tear.Color = self.HaemolacriaInfo.Color
+		data.HolyLightColor = self.HaemolacriaInfo.Color
+	elseif self:IsBlackForm(player) then
+		tear.Color = self.BlackFormInfo.TearColor
+	elseif player and player:HasCollectible(CollectibleType.COLLECTIBLE_MOMS_KNIFE) then
+		data.HolyLightColor = Color(0.75, 0.75, 0.75, 1, 0, 0, 0)
+	elseif player and player:HasCollectible(CollectibleType.COLLECTIBLE_BRIMSTONE) then
+		data.HolyLightColor = self.BrimstoneInfo.Color
+	elseif player and (self:HasDrFetus(player)
+	or player:HasCollectible(CollectibleType.COLLECTIBLE_EPIC_FETUS)) then
+		data.HolyLightColor = Color(0.3, 0.3, 0.3, 1, 0, 0, 0)
+	elseif self:HasIpecac(player) then
+		data.HolyLightColor = self.IpecacInfo.Color
+	end
+end
+
 function InvertedCrossTear:UpdateIpecac(tear)
 	local player = self:GetPlayer(tear)
 	local data = self:GetData(tear)
@@ -744,25 +808,20 @@ function InvertedCrossTear:UpdateDrFetus(tear)
 	end
 end
 
---根据当前攻击逻辑和玩家弹速计算圣光间隔
-function InvertedCrossTear:GetHolyLightInterval(player, tear)
+function InvertedCrossTear:GetNormalHolyLightInterval(player)
 	local info = self.HolyLightInfo
 	if not player then return info.DefaultInterval end
 
 	local speedRange = math.max(0.001, info.MaxShotSpeed - info.BaseShotSpeed)
 	local progress = (player.ShotSpeed - info.BaseShotSpeed) / speedRange
 	progress = math.min(1, progress)
-	local normalInterval = info.BaseInterval
+	return info.BaseInterval
 		+ (info.MinInterval - info.BaseInterval) * progress
-	if not self:IsBlackForm(player) then return normalInterval end
+end
 
-	local data = tear and self:GetData(tear)
-	if data and (data.MomsKnifeFlight
-	or data.IsRemoteControl
-	or player:HasCollectible(CollectibleType.COLLECTIBLE_MOMS_KNIFE)) then
-		return normalInterval
-	end
-	return 1
+--根据当前攻击逻辑和玩家弹速计算圣光间隔
+function InvertedCrossTear:GetHolyLightInterval(player, tear)
+	return self:GetNormalHolyLightInterval(player)
 end
 
 InvertedCrossTear.EpicFetusInfo = {
@@ -955,6 +1014,72 @@ function InvertedCrossTear:SpawnTechnologyLaser(tear, player)
 	return laser
 end
 
+function InvertedCrossTear:SpawnDirectSequenceTechnology(light, tear, player)
+	if not self:IsBlackForm(player) then return end
+	local data = self:GetData(tear)
+	local info = self.TechnologyInfo
+	local hasTechX = player:HasCollectible(CollectibleType.COLLECTIBLE_TECH_X)
+	local hasDeadTooth = player:HasCollectible(CollectibleType.COLLECTIBLE_DEAD_TOOTH)
+	if not hasTechX and not hasDeadTooth then return end
+
+	data.DirectSequenceEffectCount = (data.DirectSequenceEffectCount or 0) + 1
+	if data.DirectSequenceEffectCount % info.DirectEffectInterval ~= 0 then return end
+
+	if hasTechX then
+		local laser = player:FireTechXLaser(light.Position, Vector.Zero,
+			tear.Scale * info.TechXRadius, player,
+			info.TechXDamageMultiplier * data.DamageMultiplier)
+		if laser then
+			laser.SubType = LaserSubType.LASER_SUBTYPE_RING_FOLLOW_PARENT
+			laser.Parent = light
+			laser.Timeout = info.DirectEffectTimeout
+		end
+	end
+
+	if hasDeadTooth then
+		local ringEntity = Isaac.Spawn(EntityType.ENTITY_EFFECT, EffectVariant.FART_RING, 0,
+			light.Position, Vector.Zero, player)
+		local ring = ringEntity and ringEntity:ToEffect()
+		if ring then
+			ring.Parent = light
+			ring:SetTimeout(info.DirectEffectTimeout)
+		end
+	end
+end
+
+function InvertedCrossTear:SpawnBlackFormPlayerTechnology(player, tear, direction, speed, pathLength)
+	if not self:IsBlackForm(player) then return end
+	local data = self:GetData(tear)
+	local info = self.TechnologyInfo
+
+	if player:HasCollectible(CollectibleType.COLLECTIBLE_TECHNOLOGY_2) then
+		local laser = player:FireTechLaser(player.Position, LaserOffset.LASER_TECH1_OFFSET,
+			direction, false, false, player, info.Tech2DamageMultiplier * data.DamageMultiplier)
+		if laser then
+			laser.Parent = player
+			laser.GridHit = false
+			laser.Timeout = math.max(1, math.ceil(pathLength / speed))
+		end
+	end
+
+	if player:HasCollectible(CollectibleType.COLLECTIBLE_TECH_5) then
+		local rolls = math.max(1,
+			math.floor(pathLength / (speed * info.TechPoint5Interval) + 0.5))
+		local rng = player:GetCollectibleRNG(CollectibleType.COLLECTIBLE_TECH_5)
+		for _ = 1, rolls do
+			if rng:RandomInt(info.TechPoint5RandomRange) == 0 then
+				local laser = player:FireTechLaser(player.Position,
+					LaserOffset.LASER_TECH1_OFFSET, direction, false, true, player,
+					info.TechPoint5DamageMultiplier * data.DamageMultiplier)
+				if laser then
+					laser.Parent = player
+					laser:AddTearFlags(TearFlags.TEAR_SPECTRAL)
+				end
+			end
+		end
+	end
+end
+
 --周期圣光与长子权重复印记落光共用同一份伤害计算,避免倍率规则分叉
 function InvertedCrossTear:GetHolyLightDamage(tear, player)
 	if not player then return 0 end
@@ -970,8 +1095,11 @@ end
 
 --在引导弹位置生成自定义圣光,继承眼泪颜色;没有来源玩家时仍生成视觉圣光
 function InvertedCrossTear:SpawnHolyLight(tear, player)
-	if not Game():GetRoom():IsPositionInRoom(tear.Position,
-		self:GetRoomCheckMargin()) then return nil end
+	local room = Game():GetRoom()
+	local roomMargin = self:GetRoomCheckMargin()
+	if not room:IsPositionInRoom(tear.Position, roomMargin) then
+		return nil
+	end
 
 	local data = self:GetData(tear)
 	data.HolyLightCount = (data.HolyLightCount or 0) + 1
@@ -1011,15 +1139,27 @@ function InvertedCrossTear:SpawnHolyLight(tear, player)
 	end
 
 	local damage = self:GetHolyLightDamage(tear, player)
-	local lightColor = self:GetHolyLightColor(tear.Color)
+	local baseLightColor = data.HolyLightColor or tear.Color
+	local godheadColors = self:GetAnimationName(tear, 'Idle') == 'Godhead'
+		and self.GodheadInfo.HolyLightColors or nil
+	local shiftIdx = math.min(80, math.max(0, data.HolyLightCount or 0))
+	local godheadRng = godheadColors and RNG(tear.InitSeed, shiftIdx) or nil
 	local firstLight
 	for _, position in ipairs(lightPositions) do
 		position = self:ResolveHolyLightHomingPosition(tear, position)
-		if Game():GetRoom():IsPositionInRoom(position, self:GetRoomCheckMargin()) then
+		if room:IsPositionInRoom(position, roomMargin) then
+			local color = godheadRng
+				and godheadColors[godheadRng:RandomInt(#godheadColors) + 1]
+				or baseLightColor
+			local lightColor = self:GetHolyLightColor(color)
 			local light = mod.IBS_Effect.BAzazelCrackTheSky:Spawn(
 				position, player or tear, damage, tear.Scale, lightColor)
 			if light then
+				self._Ents:GetTempData(light).InvertedCrossSourceTear = tear
 				light.Parent = player
+				if data.DirectSequence then
+					self:SpawnDirectSequenceTechnology(light, tear, player)
+				end
 				firstLight = firstLight or light
 			end
 		end
@@ -1055,6 +1195,7 @@ function InvertedCrossTear:GetData(tear)
 		HolyLightTriggered = false,
 		RevelationTriggered = false,
 		ImpactCompatTriggered = false,
+		PlayerFired = false,
 	}
 	--兼容热重载前已经存在的引弹数据
 	data.InvertedCrossTear.DamageMultiplier = data.InvertedCrossTear.DamageMultiplier or 1
@@ -1138,18 +1279,21 @@ end
 
 InvertedCrossTear.MawOfTheVoidInfo = {
 	Color = Color(0, 0, 0, 1, 0, 0, 0),
-	Radii = {30, 60, 90, 120},
-	MaxCount = 4,
+	Radii = {30, 60, 90},
+	MaxCount = 3,
+	ChargeSteps = 4,
 	RingDelay = 2,
+	DamageMultiplier = 0.25,
 }
 
---虚空之喉:命中或消失时按蓄力生成一至四层黑圈激光
+--虚空之喉:命中或消失时按蓄力生成零至三层黑圈激光
 function InvertedCrossTear:TrySpawnMawOfTheVoidImpact(tear, player, position)
 	local info = self.MawOfTheVoidInfo
 	local data = self:GetData(tear)
 	if not player or not data.HasMawOfTheVoid then return false end
 	local chargeRatio = math.max(0, math.min(1, data.ChargeRatio or 0))
-	local count = math.min(info.MaxCount, math.max(1, math.ceil(chargeRatio * info.MaxCount)))
+	local count = math.min(info.MaxCount, math.max(0, math.floor(chargeRatio * info.ChargeSteps)))
+	if count <= 0 then return false end
 	local spawnPosition = position + Vector(0, -40)
 	local tearScale = tear.Scale
 	local function SpawnRing(index)
@@ -1161,7 +1305,7 @@ function InvertedCrossTear:TrySpawnMawOfTheVoidImpact(tear, player, position)
 			laser.DisableFollowParent = true
 			laser.Parent = player
 			laser.Radius = tearScale * info.Radii[index]
-			laser.CollisionDamage = player.Damage
+			laser.CollisionDamage = player.Damage * info.DamageMultiplier
 		end
 	end
 	SpawnRing(1)
@@ -1225,7 +1369,8 @@ end
 
 function InvertedCrossTear:TryTriggerHaemolacriaImpact(tear, player)
 	local data = self:GetData(tear)
-	if not player or not data.HasHaemolacria or data.SplitTriggered then
+	local isFlying = not data.IsFloating or (data.IsRemoteControl and data.RemoteControlMoving)
+	if not player or not data.HasHaemolacria or data.SplitTriggered or not isFlying then
 		return false
 	end
 
@@ -1282,6 +1427,8 @@ InvertedCrossTear.TechnologyInfo = {
 	TechXDamageMultiplier = 1,
 	TechZeroDamageMultiplier = 1,
 	TechZeroEndPadding = 20,
+	DirectEffectInterval = 3,
+	DirectEffectTimeout = 10,
 }
 
 --悬浮时取瞄准方向,飞行时取实际速度,静止时保留最后可用方向
@@ -1366,10 +1513,13 @@ function InvertedCrossTear:UpdateTechnology(tear)
 	local damageMultiplier = data.DamageMultiplier
 	local direction = self:GetTechnologyAimDirection(tear)
 	local angle = direction:GetAngleDegrees()
+	local trackPlayer = self:IsBlackForm(player)
+	local technologyPosition = trackPlayer and player.Position or tear.Position
 
 	--科技II:引弹侧向偏移20像素,维持0.2倍面板的持续激光
 	if player:HasCollectible(CollectibleType.COLLECTIBLE_TECHNOLOGY_2) then
-		local laserPosition = tear.Position + Vector.FromAngle(angle + 90) * info.Tech2PositionOffset
+		local laserPosition = technologyPosition
+			+ Vector.FromAngle(angle + 90) * info.Tech2PositionOffset
 		local laser = data.Tech2Laser
 		if not laser or not laser:Exists() then
 			laser = player:FireTechLaser(laserPosition, LaserOffset.LASER_TECH1_OFFSET,
@@ -1383,6 +1533,7 @@ function InvertedCrossTear:UpdateTechnology(tear)
 		end
 		laser.Angle = angle
 		laser.AngleDegrees = angle
+		if trackPlayer then laser.Parent = player end
 	else
 		self:RemoveTechnologyLaser(data, 'Tech2Laser')
 	end
@@ -1392,15 +1543,20 @@ function InvertedCrossTear:UpdateTechnology(tear)
 	and tear:IsFrame(info.TechPoint5Interval, 0) then
 		local rng = player:GetCollectibleRNG(CollectibleType.COLLECTIBLE_TECH_5)
 		if rng:RandomInt(info.TechPoint5RandomRange) == 0 then
-			local laser = player:FireTechLaser(tear.Position + Vector(-7, -15), LaserOffset.LASER_TECH1_OFFSET,
+			local laser = player:FireTechLaser(technologyPosition + Vector(-7, -15), LaserOffset.LASER_TECH1_OFFSET,
 				direction, false, true, player, info.TechPoint5DamageMultiplier * damageMultiplier)
 			laser:AddTearFlags(TearFlags.TEAR_SPECTRAL)
+			if trackPlayer then laser.Parent = player end
 			
 		end
 	end
 
-	--科技X:跟随引弹的光环,半径和伤害随引弹尺寸及玩家面板更新
-	if player:HasCollectible(CollectibleType.COLLECTIBLE_TECH_X) then
+	--科技X:常驻形态飞出后维持跟随光环,自然消失等待期间继续保留
+	local isFlying = not data.IsFloating
+		or (data.IsRemoteControl and data.RemoteControlMoving)
+	local maintainTechX = player:HasCollectible(CollectibleType.COLLECTIBLE_TECH_X)
+		and (trackPlayer or isFlying)
+	if maintainTechX then
 		local laser = data.TechXLaser
 		if not laser or not laser:Exists() then
 			laser = player:FireTechXLaser(tear.Position, Vector.Zero,
@@ -1474,11 +1630,7 @@ function InvertedCrossTear:Spawn(player, position, directionOffset, source, supp
 	data.SourcePlayer = player
 	data.SourceEntity = source
 	self:RefreshItemCompatData(tear, player, suppressHaemolacria)
-	if data.HasMawOfTheVoid then
-		tear.Color = self.MawOfTheVoidInfo.Color
-	elseif data.HasHaemolacria then
-		tear.Color = self.HaemolacriaInfo.Color
-	end
+	self:RefreshHolyLightColor(tear, player)
 	data.DamageMultiplier = familiarInfo and familiarInfo.DamageMultiplier or 1
 	data.IsFloating = not not player
 	if data.IsFloating then
@@ -1509,7 +1661,222 @@ function InvertedCrossTear:Spawn(player, position, directionOffset, source, supp
 	return tear
 end
 
-function InvertedCrossTear:TryTriggerImpactCompatibilities(tear, player, position, targetEntity)
+function InvertedCrossTear:GetFirstEnemyAlongPath(tear, startPosition, endPosition)
+	local path = endPosition - startPosition
+	local pathLength = path:Length()
+	if pathLength <= 0.001 then return nil end
+
+	local direction = path / pathLength
+	local tearRadius = math.max(1, tear.Size * tear.SizeMulti.X)
+	local closestEnemy, closestPosition, closestDistance
+	for _, entity in ipairs(Isaac.GetRoomEntities()) do
+		if self._Ents:IsEnemy(entity) and not entity:IsDead() then
+			local offset = entity.Position - startPosition
+			local along = offset:Dot(direction)
+			if along >= 0 and along <= pathLength then
+				local projected = startPosition + direction * along
+				local radius = tearRadius
+					+ entity.Size * math.max(entity.SizeMulti.X, entity.SizeMulti.Y)
+				if projected:DistanceSquared(entity.Position) <= radius * radius
+				and (not closestDistance or along < closestDistance) then
+					closestEnemy = entity
+					closestPosition = entity.Position
+					closestDistance = along
+				end
+			end
+		end
+	end
+	return closestEnemy, closestPosition
+end
+
+--堕落形态瞬发圣光:使用常规房间边界作为引弹本应消失的终点
+function InvertedCrossTear:ResolveBlackFormSequenceEndpoint(startPosition, direction)
+	local room = Game():GetRoom()
+	local width = room:GetGridWidth() * 40
+	local height = room:GetGridHeight() * 40
+	local margin = self:GetRoomCheckMargin()
+	local maxDistance = math.sqrt(width * width + height * height)
+		+ self.RoomCheckExpansion + 80
+	local probeStep = 8
+	local lastInsideDistance = 0
+
+	local distance = probeStep
+	while distance <= maxDistance do
+		local position = startPosition + direction * distance
+		if not room:IsPositionInRoom(position, margin) then
+			local low = lastInsideDistance
+			local high = distance
+			for _ = 1, 8 do
+				local middle = (low + high) * 0.5
+				local middlePosition = startPosition + direction * middle
+				if room:IsPositionInRoom(middlePosition, margin) then
+					low = middle
+				else
+					high = middle
+				end
+			end
+			return startPosition + direction * low
+		end
+		lastInsideDistance = distance
+		distance = distance + probeStep
+	end
+
+	return startPosition + direction * lastInsideDistance
+end
+
+function InvertedCrossTear:SimulateBlackFormPathCompatibilities(tear, player,
+	startPosition, endPosition, direction, speed)
+	local pathLength = (endPosition - startPosition):Length()
+	if pathLength <= 0.001 then return end
+
+	if self:HasIpecac(player) then
+		local spacing = math.max(1, speed * self.IpecacInfo.Interval)
+		local distance = 0
+		while distance <= pathLength + 0.001 do
+			tear.Position = startPosition + direction * math.min(distance, pathLength)
+			if self:HasContactCollision(tear) then
+				self:SpawnIpecacExplosion(tear, player)
+			end
+			distance = distance + spacing
+		end
+	end
+
+	if self:HasDrFetus(player)
+	and not player:HasCollectible(CollectibleType.COLLECTIBLE_ROCKET_IN_A_JAR) then
+		local spacing = math.max(1, speed * self.DrFetusInfo.Interval)
+		local distance = 0
+		while distance <= pathLength + 0.001 do
+			tear.Position = startPosition + direction * math.min(distance, pathLength)
+			if self:HasContactCollision(tear) then
+				self:SpawnDrFetusBomb(tear, player)
+			end
+			distance = distance + spacing
+		end
+	end
+end
+
+--堕落形态复用真实引弹的初始化与释放数据,在释放后将路径结算为完整圣光序列
+function InvertedCrossTear:FireBlackFormHolyLightSequence(tear, direction, speed)
+	if not tear or not tear:Exists() or tear:IsDead() then return false end
+	local player = self:GetPlayer(tear)
+	if not player or not self:IsBlackForm(player) then return false end
+
+	local data = self:GetData(tear)
+	direction = (direction or data.AimDirection or tear.Velocity):Normalized()
+	if direction:Length() <= 0.001 then return false end
+	speed = math.max(1, speed or data.ReleaseSpeed or self.FlightInfo.DefaultSpeed)
+	local startPosition = tear.Position
+	data.BlackFormSequenceHandled = true
+	data.DirectSequence = true
+	data.IsFloating = false
+	data.AimDirection = direction
+	data.ReleaseSpeed = speed
+
+	local endpoint = self:ResolveBlackFormSequenceEndpoint(startPosition, direction)
+	local pathLength = (endpoint - startPosition):Length()
+	if pathLength <= 0.001 then
+		tear:Remove()
+		return false
+	end
+	data.ReleaseRange = pathLength
+	local targetEnemy, targetPosition = self:GetFirstEnemyAlongPath(tear, startPosition, endpoint)
+	local belialTriggerDistance = targetPosition and (targetPosition - startPosition):Dot(direction) or nil
+	self:SpawnBlackFormPlayerTechnology(player, tear, direction, speed, pathLength)
+
+	local lightSpacing = math.max(1, speed * self:GetNormalHolyLightInterval(player))
+	local distance = 0
+	local lastDistance
+	while distance <= pathLength + 0.001 do
+		lastDistance = math.min(distance, pathLength)
+		tear.Position = startPosition + direction * lastDistance
+		self:UpdateDistanceItems(tear)
+		--比列之眼从首次接触开始影响后续圣光,不能等整条路径生成完毕再结算
+		if belialTriggerDistance and lastDistance + 0.001 >= belialTriggerDistance then
+			self:TryApplyEyeOfBelial(tear, player)
+		end
+		self:SpawnHolyLight(tear, player)
+		distance = distance + lightSpacing
+	end
+	if not lastDistance or pathLength - lastDistance > 0.001 then
+		tear.Position = endpoint
+		self:UpdateDistanceItems(tear)
+		if belialTriggerDistance then self:TryApplyEyeOfBelial(tear, player) end
+		self:SpawnHolyLight(tear, player)
+	end
+
+	self:SimulateBlackFormPathCompatibilities(tear, player,
+		startPosition, endpoint, direction, speed)
+	tear.Position = targetPosition or endpoint
+	self:TryTriggerParasiteSplit(tear, player, true)
+	if targetEnemy then
+		self:TryAddDeadEyeCharge(tear, player)
+		self:TryApplyDeathsTouchBleed(tear, player, targetEnemy)
+		self:TryTriggerImpactCompatibilities(tear, player,
+			targetEnemy.Position, targetEnemy)
+		self:TryApplyEyeOfBelial(tear, player)
+	else
+		self:TryTriggerImpactCompatibilities(tear, player, endpoint)
+	end
+
+	--POP使用原引弹等待自然消失;食泪症仅限玩家亲手发射的引弹
+	local hasLachryphagy = self:RefreshLachryphagyFlag(tear, player)
+	local needsWaitingTear = player:HasCollectible(CollectibleType.COLLECTIBLE_POP)
+		or hasLachryphagy
+	if needsWaitingTear then
+		tear.Position = targetPosition
+			or Game():GetRoom():FindFreeTilePosition(endpoint, 0)
+	else
+		tear.Position = endpoint
+	end
+
+	self:TriggerDisappearEffect(tear)
+	self:SpawnMyReflectionCopy(tear)
+
+	if needsWaitingTear then
+		data.DirectSequence = false
+		data.SequenceWaitingTear = true
+		data.WaitingForNaturalDeath = true
+		data.PopLastSpeed = 0
+		data.IsFloating = false
+		tear.Visible = true
+		tear.EntityCollisionClass = EntityCollisionClass.ENTCOLL_NONE
+		tear.GridCollisionClass = EntityGridCollisionClass.GRIDCOLL_NONE
+		tear.Velocity = Vector.Zero
+		tear.FallingAcceleration = 0
+		tear:ClearEntityFlags(EntityFlag.FLAG_PERSISTENT)
+		if player:HasCollectible(CollectibleType.COLLECTIBLE_POP) then
+			tear:AddTearFlags(TearFlags.TEAR_POP)
+		end
+	else
+		tear:Remove()
+	end
+	return true
+end
+
+--逐引弹前置更新就是每帧遍历;统一在原生移动和碰撞之前转换已释放的堕落形态引弹
+function InvertedCrossTear:PreBlackFormSequenceUpdate(tear)
+	local data = self:GetData(tear)
+	if data.BlackFormSequenceHandled or data.DirectSequence
+	or data.IsFloating or data.IsRemoteControl or data.Disappearing
+	or data.AntiGravityWaiting or data.WaitingForNaturalDeath
+	or data.TinyPlanetOrbitActive or data.MomsKnifeFlight then
+		return
+	end
+
+	local player = self:GetPlayer(tear)
+	if not self:IsBlackForm(player) then return end
+
+	data.BlackFormSequenceHandled = true
+	self:FireBlackFormHolyLightSequence(tear)
+	return true
+end
+InvertedCrossTear:AddCallback(
+	ModCallbacks.MC_PRE_TEAR_UPDATE,
+	'PreBlackFormSequenceUpdate',
+	InvertedCrossTear.Variant
+)
+
+function InvertedCrossTear:TryTriggerImpactCompatibilities(tear, player, position, targetEntity, allowRepeated)
 	if not player then return false end
 
 	local data = self:GetData(tear)
@@ -1524,7 +1891,7 @@ function InvertedCrossTear:TryTriggerImpactCompatibilities(tear, player, positio
 	if not hasRocket and not hasBrimstone and not hasHolyLight and not hasRevelation
 	and not hasMawOfTheVoid and not hasHaemolacria then return false end
 
-	if data.ImpactCompatTriggered then return false end
+	if data.ImpactCompatTriggered and not allowRepeated then return false end
 	data.ImpactCompatTriggered = true
 
 	position = position or tear.Position
@@ -1628,14 +1995,36 @@ function InvertedCrossTear:TriggerDisappearEffect(tear)
 end
 
 InvertedCrossTear.SpiritSwordInfo = {
-	Animations = {
-		Spawn = 'SwordSpawn',
-		Idle = 'SwordIdle',
-		Disappear = 'SwordDisappear',
-	},
-	RotationOffset = 90, --剑图朝上,相对方向角额外顺时针旋转90度
+	RotationOffset = 90, --英灵剑和妈刀贴图朝上,相对方向角额外旋转90度
 	DamageMultiplier = 3,
 	HitInterval = 3,
+}
+
+InvertedCrossTear.ItemAnimations = {
+	{ Item = CollectibleType.COLLECTIBLE_MOMS_KNIFE, Animation = 'MomsKnife' },
+	{ Item = CollectibleType.COLLECTIBLE_SPIRIT_SWORD, Animation = 'SpiritSword' },
+	{ Item = CollectibleType.COLLECTIBLE_EPIC_FETUS, Animation = 'EpicFetus' },
+	{ Item = CollectibleType.COLLECTIBLE_BRIMSTONE, Animation = 'Brimstone' },
+	{ Item = CollectibleType.COLLECTIBLE_C_SECTION, Animation = 'CSection' },
+	{ Item = CollectibleType.COLLECTIBLE_TECH_X, Animation = 'TechX' },
+	{ Item = CollectibleType.COLLECTIBLE_MAW_OF_THE_VOID, Animation = 'Maw' },
+	{ Item = CollectibleType.COLLECTIBLE_TECHNOLOGY_ZERO, Animation = 'TechZero' },
+	{ Item = CollectibleType.COLLECTIBLE_TECHNOLOGY, Animation = 'Technology' },
+	{ Item = CollectibleType.COLLECTIBLE_DR_FETUS, Animation = 'DrFetus' },
+	{ Item = CollectibleType.COLLECTIBLE_IPECAC, Animation = 'Ipecac' },
+	{ Item = CollectibleType.COLLECTIBLE_GODHEAD, Animation = 'Godhead' },
+	{ Item = CollectibleType.COLLECTIBLE_OCULAR_RIFT, Animation = 'OcularRift' },
+	{ Item = CollectibleType.COLLECTIBLE_TERRA, Animation = 'Terra' },
+	{ Item = CollectibleType.COLLECTIBLE_EYE_OF_THE_OCCULT, Animation = 'Occult' },
+	{ Item = CollectibleType.COLLECTIBLE_LUDOVICO_TECHNIQUE, Animation = 'Ludovico' },
+	{ Item = CollectibleType.COLLECTIBLE_URANUS, Animation = 'Uranus' },
+	{ Item = CollectibleType.COLLECTIBLE_FIRE_MIND, Animation = 'FireMind' },
+	{ Item = CollectibleType.COLLECTIBLE_COMPOUND_FRACTURE, Animation = 'CompoundFracture' },
+	{ Item = CollectibleType.COLLECTIBLE_DEATHS_TOUCH, Animation = 'DeathsTouch' },
+	{ Item = CollectibleType.COLLECTIBLE_MUCORMYCOSIS, Animation = 'Mucormycosis' },
+	{ Item = CollectibleType.COLLECTIBLE_PARASITOID, Animation = 'Parasitoid' },
+	{ Item = CollectibleType.COLLECTIBLE_POP, Animation = 'Pop' },
+	{ Item = CollectibleType.COLLECTIBLE_SPOON_BENDER, Animation = 'SpoonBender' },
 }
 
 function InvertedCrossTear:HasSpiritSword(tear)
@@ -1643,30 +2032,132 @@ function InvertedCrossTear:HasSpiritSword(tear)
 	return player ~= nil and player:HasCollectible(CollectibleType.COLLECTIBLE_SPIRIT_SWORD)
 end
 
-function InvertedCrossTear:GetAnimationName(tear, animation)
-	if self:HasSpiritSword(tear) then
-		return self.SpiritSwordInfo.Animations[animation] or animation
-	end
-	return animation
+function InvertedCrossTear:HasDirectionalWeapon(tear)
+	local player = self:GetPlayer(tear)
+	if not player then return false end
+	return player:HasCollectible(CollectibleType.COLLECTIBLE_SPIRIT_SWORD)
+		or player:HasCollectible(CollectibleType.COLLECTIBLE_MOMS_KNIFE)
 end
 
---悬浮时使用角色记录的瞄准方向,飞行时使用实际速度;先写Rotation再同步SpriteRotation
-function InvertedCrossTear:UpdateSpiritSwordRotation(tear)
-	if not self:HasSpiritSword(tear) then return end
+function InvertedCrossTear:GetAnimationName(tear, animation)
+	if animation ~= 'Idle' then return animation end
+	local player = self:GetPlayer(tear)
+	if player then
+		for _, info in ipairs(self.ItemAnimations) do
+			if self:HasCollectibleIncludingBlocked(player, info.Item) then
+				return info.Animation
+			end
+		end
+	end
+	return 'Idle'
+end
+
+local function CopyColor(color)
+	return Color(color.R, color.G, color.B, color.A,
+		color.RO, color.GO, color.BO)
+end
+
+function InvertedCrossTear:StartSpawnVisual(tear)
+	local data = self:GetData(tear)
+	data.CodeSpawnBaseColor = CopyColor(tear.Color)
+	data.CodeSpawnVisualElapsed = 0
+
+	local info = self.CodeVisualInfo
+	local offset = info.SpawnInitialOffset
+	local color = data.CodeSpawnBaseColor
+	tear.Color = Color(color.R, color.G, color.B, color.A,
+		color.RO + offset, color.GO + offset, color.BO + offset)
+	tear:GetSprite():Play(self:GetAnimationName(tear, 'Idle'), true)
+end
+
+function InvertedCrossTear:ClearSpawnVisual(tear)
+	local data = self:GetData(tear)
+	if not data.CodeSpawnBaseColor then return end
+	tear.Color = CopyColor(data.CodeSpawnBaseColor)
+	data.CodeSpawnBaseColor = nil
+	data.CodeSpawnVisualElapsed = nil
+end
+
+function InvertedCrossTear:UpdateSpawnVisual(tear)
+	local data = self:GetData(tear)
+	if data.CodeSpawnVisualElapsed == nil then return end
+
+	data.CodeSpawnVisualElapsed = data.CodeSpawnVisualElapsed + 1
+	local info = self.CodeVisualInfo
+	local elapsed = data.CodeSpawnVisualElapsed
+	local index = math.min(#info.SpawnOffsets,
+		math.floor((elapsed - 1) / info.FrameDuration) + 1)
+	local offset = info.SpawnOffsets[index]
+	local color = data.CodeSpawnBaseColor
+	tear.Color = Color(color.R, color.G, color.B, color.A,
+		color.RO + offset, color.GO + offset, color.BO + offset)
+
+	if elapsed >= #info.SpawnOffsets * info.FrameDuration then
+		self:ClearSpawnVisual(tear)
+	end
+end
+
+function InvertedCrossTear:StartDisappearVisual(tear)
+	self:ClearSpawnVisual(tear)
+	local data = self:GetData(tear)
+	data.CodeDisappearBaseAlpha = tear.Color.A
+	data.CodeDisappearVisualElapsed = 0
+	tear:GetSprite():Play(self:GetAnimationName(tear, 'Idle'), true)
+end
+
+function InvertedCrossTear:UpdateDisappearVisual(tear)
+	local data = self:GetData(tear)
+	if data.CodeDisappearBaseAlpha == nil then return false end
+
+	data.CodeDisappearVisualElapsed = (data.CodeDisappearVisualElapsed or 0) + 1
+	local info = self.CodeVisualInfo
+	local elapsed = data.CodeDisappearVisualElapsed
+	local index = math.min(#info.DisappearAlphas,
+		math.floor((elapsed - 1) / info.FrameDuration) + 1)
+	local alpha = data.CodeDisappearBaseAlpha * info.DisappearAlphas[index]
+	local color = tear.Color
+	tear.Color = Color(color.R, color.G, color.B, alpha,
+		color.RO, color.GO, color.BO)
+
+	return elapsed >= #info.DisappearAlphas * info.FrameDuration
+end
+
+--英灵剑指向飞行方向;妈刀始终背对玩家
+function InvertedCrossTear:UpdateDirectionalTearRotation(tear)
+	local player = self:GetPlayer(tear)
+	if not player or not self:HasDirectionalWeapon(tear) then return end
 	local data = self:GetData(tear)
 	local direction
-	if data.IsFloating and not data.IsRemoteControl then
-		direction = data.AimDirection
-	elseif tear.Velocity:Length() > 0.001 then
-		direction = tear.Velocity
-	elseif data.MomsKnifeFlight and data.MomsKnifeDirection then
-		direction = data.MomsKnifeDirection
+	if self:GetAnimationName(tear, 'Idle') == 'MomsKnife' then
+		direction = tear.Position - player.Position + Vector(0, -10)
+		if direction:Length() <= 0.001 then
+			direction = data.AimDirection or data.MomsKnifeDirection or Vector(1, 0)
+		end
+	else
+		if data.IsFloating and not data.IsRemoteControl then
+			direction = data.AimDirection
+		elseif tear.Velocity:Length() > 0.001 then
+			direction = tear.Velocity
+		elseif data.MomsKnifeFlight and data.MomsKnifeDirection then
+			direction = data.MomsKnifeDirection
+		end
 	end
 
 	if direction and direction:Length() > 0.001 then
 		tear.Rotation = direction:GetAngleDegrees() + self.SpiritSwordInfo.RotationOffset
 	end
 	tear.SpriteRotation = tear.Rotation
+end
+
+function InvertedCrossTear:UpdateDeathsTouchRotation(tear)
+	if self:GetAnimationName(tear, 'Idle') ~= 'DeathsTouch' then return end
+	local data = self:GetData(tear)
+	local isFlying = not data.IsFloating
+		or (data.IsRemoteControl and data.RemoteControlMoving)
+	if isFlying then
+		tear.Rotation = (tear.Rotation or 0) + 25
+		tear.SpriteRotation = tear.Rotation
+	end
 end
 
 function InvertedCrossTear:SpawnMyReflectionCopy(tear)
@@ -1696,10 +2187,12 @@ function InvertedCrossTear:SpawnMyReflectionCopy(tear)
 	childData.BaseScale = tear.Scale
 	childData.ChargeRatio = data.ChargeRatio
 	childData.DamageMultiplier = data.DamageMultiplier
+	childData.HolyLightColor = data.HolyLightColor
 
 	local color = tear.Color
 	child.Color = Color(color.R, color.G, color.B, self.MyReflectionInfo.CopyAlpha,
 		color.RO, color.GO, color.BO)
+	self:StartSpawnVisual(child)
 
 	local speed = data.ReleaseSpeed or self.FlightInfo.DefaultSpeed
 	local chargeRatio = math.max(0, math.min(1, data.ChargeRatio or 0))
@@ -1727,7 +2220,7 @@ function InvertedCrossTear:Disappear(tear, triggerEffect)
 	end
 	tear.Velocity = Vector.Zero
 	tear:ClearEntityFlags(EntityFlag.FLAG_PERSISTENT)
-	tear:GetSprite():Play(self:GetAnimationName(tear, 'Disappear'), true)
+	self:StartDisappearVisual(tear)
 	if triggerEffect ~= false then
 		self:TriggerDisappearEffect(tear)
 	end
@@ -1850,6 +2343,8 @@ function InvertedCrossTear:ApplyAlternatingShot(tear, player)
 	data.AlternateScaleMultiplier = info.ScaleMultiplier
 	data.HolyLightDamageBonus = info.HolyLightDamageBonus
 	tear.Color = info.Color
+	data.HolyLightColor = info.Color
+	self:StartSpawnVisual(tear)
 end
 
 --玩家亲手释放时解除触碰保护;复制和效果生成物由调用方省略playerFired
@@ -1868,8 +2363,10 @@ function InvertedCrossTear:Release(tear, direction, speed, range, chargeRatio, p
 	local releaseRange = range or info.DefaultRange
 	data.ReleaseRange = releaseRange
 	if playerFired then
+		data.PlayerFired = true
 		self:SetTouchedFlags(tear, false)
 	end
+	self:RefreshLachryphagyFlag(tear, player)
 
 	--反重力先保留全部释放参数;自动释放等待松手,普通释放等待固定一秒
 	if not bypassAntiGravity and self:ShouldAntiGravityWait(player, tear) then
@@ -1916,14 +2413,8 @@ function InvertedCrossTear:Release(tear, direction, speed, range, chargeRatio, p
 	end
 
 	local flightTime = math.max(1, math.ceil(releaseRange / speed))
-	--黑色形态不再按蓄力射程提前消失,普通飞行统一保留至5秒计时结束
-	if self:IsBlackForm(player) then
-		flightTime = math.max(flightTime, self.BlackFormInfo.FlightFrames)
-	end
 	data.FlightTime = flightTime
-	data.BlackFlightTime = self.BlackFormInfo.FlightFrames
-	local customMotionSpeed = self:IsBlackForm(player)
-		and speed * self.BlackFormInfo.SpeedMultiplier or speed
+	local customMotionSpeed = speed
 
 	if hasMomsKnife then
 		local originOffset = tear.Position - self:GetSourceEntity(tear).Position
@@ -1936,7 +2427,7 @@ function InvertedCrossTear:Release(tear, direction, speed, range, chargeRatio, p
 		data.MomsKnifeDirection = direction
 		data.MomsKnifeDistance = 0
 		data.MomsKnifeMaxDistance = maxDistance
-		--妈刀保留常驻形态速度,不参与堕落形态三倍速
+		--妈刀及其他保留真实飞行的特殊逻辑使用常驻形态速度
 		data.MomsKnifeSpeed = speed
 		data.MomsKnifeAcceleration = -(speed * speed) / (2 * maxDistance)
 		data.FlightSpeed = speed
@@ -1951,6 +2442,7 @@ function InvertedCrossTear:Release(tear, direction, speed, range, chargeRatio, p
 		data.MomsKnifeFlight = false
 		tear.Velocity = direction * speed
 	end
+
 end
 
 function InvertedCrossTear:LaunchAntiGravityTear(tear)
@@ -2069,6 +2561,7 @@ function InvertedCrossTear:OnTearInit(tear)
 			tear:ClearTearFlags(flag)
 		end
 	end
+	tear:ClearTearFlags(TearFlags.TEAR_ABSORB)
 	--只在引弹上关闭原生反重力,角色其他泪弹仍保留原版效果
 	tear:ClearTearFlags(TearFlags.TEAR_WAIT)
 
@@ -2076,27 +2569,11 @@ function InvertedCrossTear:OnTearInit(tear)
 	tear.Mass = 0
 	local player = self:GetPlayer(tear)
 	self:RefreshItemCompatData(tear, player)
+	self:RefreshHolyLightColor(tear, player)
 	--长子权是唯一允许引弹获得真实追踪的来源
 	if player and player:GetPlayerType() == mod.IBS_PlayerID.BAzazel
 	and player:HasCollectible(CollectibleType.COLLECTIBLE_BIRTHRIGHT) then
 		data.BirthrightHoming = true
-	end
-	--虚空之喉固定黑色,其次血泪固定红色
-	if data.HasMawOfTheVoid then
-		tear.Color = self.MawOfTheVoidInfo.Color
-	elseif data.HasHaemolacria then
-		tear.Color = self.HaemolacriaInfo.Color
-	elseif self:IsBlackForm(player) then
-		tear.Color = self.BlackFormInfo.TearColor
-	elseif player and player:HasCollectible(CollectibleType.COLLECTIBLE_MOMS_KNIFE) then
-		tear.Color = Color(0.75, 0.75, 0.75, 1, 0, 0, 0)
-	elseif player and player:HasCollectible(CollectibleType.COLLECTIBLE_BRIMSTONE) then
-		tear.Color = self.BrimstoneInfo.Color
-	elseif player and (self:HasDrFetus(player)
-	or player:HasCollectible(CollectibleType.COLLECTIBLE_EPIC_FETUS)) then
-		tear.Color = Color(0.3, 0.3, 0.3, 1, 0, 0, 0)
-	elseif self:HasIpecac(player) then
-		tear.Color = self.IpecacInfo.Color
 	end
 	self:InitializeDistanceItems(tear, player)
 	data.BaseScale = data.BaseScale or self:GetInitialScaleMultiplier(player)
@@ -2106,7 +2583,7 @@ function InvertedCrossTear:OnTearInit(tear)
 	tear.FallingAcceleration = -0.1
 	tear.GridCollisionClass = EntityGridCollisionClass.GRIDCOLL_WALLS
 	tear:AddTearFlags(TearFlags.TEAR_PIERCING | TearFlags.TEAR_SPECTRAL)
-	tear:GetSprite():Play(self:GetAnimationName(tear, 'Spawn'), true)
+	self:StartSpawnVisual(tear)
 end
 InvertedCrossTear:AddCallback(ModCallbacks.MC_POST_TEAR_INIT, 'OnTearInit', InvertedCrossTear.Variant)
 
@@ -2136,6 +2613,24 @@ function InvertedCrossTear:ConvertToInvertedCross(tear)
 	end
 end
 
+function InvertedCrossTear:ApplyKidneyStoneConversion(tear)
+	local data = self:GetData(tear)
+	if data.KidneyStoneConverted then return end
+	data.KidneyStoneConverted = true
+
+	local info = self.KidneyStoneInfo
+	data.BaseScale = (data.BaseScale or tear.Scale) * info.ScaleMultiplier
+	data.DamageMultiplier = data.DamageMultiplier * info.DamageMultiplier
+	tear:SetColor(info.TearColor, -1, 0)
+
+	--自动转换不经过Release,当前实际飞行距离由FlightTime控制
+	data.FlightTime = math.max(1, math.ceil(
+		(data.FlightTime or self:GetDefaultFlightTime()) * info.FlightDistanceMultiplier))
+	data.ReleaseRange = (data.ReleaseRange or self.FlightInfo.DefaultRange)
+		* info.FlightDistanceMultiplier
+	self:UpdateChargeScale(tear, self:GetPlayer(tear), data.ChargeRatio)
+end
+
 --沿SpawnerEntity向上查找;遇到双生宝/莉莉宝以外的跟班时阻止转换
 function InvertedCrossTear:HasUnsupportedFamiliarInSpawnerChain(tear)
 	local spawner = tear and tear.SpawnerEntity
@@ -2150,16 +2645,28 @@ end
 
 --恢复白名单泪弹转换,但排除Spawner链中出现其他跟班的泪弹
 function InvertedCrossTear:AutoConvert(tear)
+	local existingState = self._Ents:GetTempData(tear).InvertedCrossTear
+	if existingState and existingState.SequenceWaitingTear then
+		if tear.Variant ~= self.Variant then
+			tear:ChangeVariant(self.Variant)
+			tear.SubType = self.SubType
+		end
+		return
+	end
 	if not self.ConvertibleVariants[tear.Variant] then return end
 
+	local convertingKidneyStone = tear.Variant == TearVariant.STONE
 	--已带有引弹状态的实体是被外部效果临时改回原生variant,必须恢复
-	local hasExistingState = self._Ents:GetTempData(tear).InvertedCrossTear ~= nil
+	local hasExistingState = existingState ~= nil
 	if not hasExistingState and self:HasUnsupportedFamiliarInSpawnerChain(tear) then return end
 
 	local player = self:GetPlayer(tear)
 	if not player or player:GetPlayerType() ~= mod.IBS_PlayerID.BAzazel then return end
 
 	self:ConvertToInvertedCross(tear)
+	if convertingKidneyStone then
+		self:ApplyKidneyStoneConversion(tear)
+	end
 end
 InvertedCrossTear:AddCallback(ModCallbacks.MC_POST_TEAR_UPDATE, 'AutoConvert')
 
@@ -2235,6 +2742,8 @@ function InvertedCrossTear:SpawnParasiteTears(tear, player)
 		if child then
 			local childData = self:GetData(child)
 			child.Color = tear.Color
+			self:StartSpawnVisual(child)
+			childData.HolyLightColor = parentData.HolyLightColor
 			child.Scale = tear.Scale * info.ScaleMultiplier
 			childData.BaseScale = child.Scale
 			childData.DamageMultiplier = parentData.DamageMultiplier * info.DamageMultiplier
@@ -2250,14 +2759,14 @@ function InvertedCrossTear:SpawnParasiteTears(tear, player)
 	end
 end
 
-function InvertedCrossTear:TryTriggerParasiteSplit(tear)
+function InvertedCrossTear:TryTriggerParasiteSplit(tear, player, forceContact)
 	local data = self:GetData(tear)
 	if data.SplitTriggered then return false end
 
-	local player = self:GetPlayer(tear)
+	player = player or self:GetPlayer(tear)
 	if not player or not player:HasCollectible(CollectibleType.COLLECTIBLE_PARASITE) then return false end
 	local isFlying = not data.IsFloating or (data.IsRemoteControl and data.RemoteControlMoving)
-	if not isFlying or not self:HasContactCollision(tear) then return false end
+	if not isFlying or (not forceContact and not self:HasContactCollision(tear)) then return false end
 
 	--血泪优先级高于寄生虫;这里同时覆盖敌人接触和落地接触
 	if data.HasHaemolacria and self:TryTriggerHaemolacriaImpact(tear, player) then
@@ -2300,7 +2809,9 @@ function InvertedCrossTear:UpdateFlatStone(tear)
 	tear.FallingAcceleration = info.FallingAcceleration
 	if tear.Height > info.LandingHeight then
 		tear.FallingSpeed = info.BounceSpeed
-		self:TryTriggerImpactCompatibilities(tear, player)
+		self:TryTriggerImpactCompatibilities(tear, self:GetPlayer(tear), nil, nil, true)
+		self:TryTriggerParasiteSplit(tear, nil, true)
+		self:SpawnMyReflectionCopy(tear)
 		self:TriggerDisappearEffect(tear)
 	end
 end
@@ -2326,24 +2837,15 @@ function InvertedCrossTear:UpdateBirthrightHoming(tear)
 	end
 end
 
---飞行引弹按当前外扩参数越过房间边界后立即消失;堕落形态另受5秒寿命限制
+--飞行引弹按当前外扩参数越过房间边界后立即消失
 function InvertedCrossTear:UpdateFlightLifetime(tear)
 	local data = self:GetData(tear)
 	if data.IsFloating or data.IsRemoteControl then
 		return false
 	end
 
-	if not Game():GetRoom():IsPositionInRoom(tear.Position, self:GetRoomCheckMargin()) then
-		self:Disappear(tear)
-		return true
-	end
-
-	local player = self:GetPlayer(tear)
-	if not self:IsBlackForm(player) then return false end
-
-	local blackInfo = self.BlackFormInfo
-	data.BlackFlightTime = (data.BlackFlightTime or blackInfo.FlightFrames) - 1
-	if data.BlackFlightTime <= 0 then
+	if not Game():GetRoom():IsPositionInRoom(tear.Position,
+		self:GetRoomCheckMargin()) then
 		self:Disappear(tear)
 		return true
 	end
@@ -2368,11 +2870,18 @@ function InvertedCrossTear:TryResumePopFlight(tear)
 
 	local direction = tear.Velocity:Normalized()
 	local speed = self.FlightInfo.DefaultSpeed
+	local wasSequenceWaitingTear = data.SequenceWaitingTear
 	data.WaitingForNaturalDeath = nil
+	data.SequenceWaitingTear = nil
+	data.DirectSequence = false
 	data.PopLastSpeed = nil
 	data.IsFloating = false
 	data.FlightSpeed = speed
 	data.FlightTime = self:GetDefaultFlightTime()
+	if wasSequenceWaitingTear then
+		tear.EntityCollisionClass = EntityCollisionClass.ENTCOLL_ENEMIES
+		tear.GridCollisionClass = EntityGridCollisionClass.GRIDCOLL_WALLS
+	end
 	tear.Velocity = direction * speed
 	tear.FallingAcceleration = -0.1
 	return true
@@ -2381,7 +2890,6 @@ end
 --眼泪状态更新
 function InvertedCrossTear:UpdateTearState(tear)
 	local data = self:GetData(tear)
-	local spr = tear:GetSprite()
 	if tear:HasTearFlags(TearFlags.TEAR_BOOMERANG) then
 		if not data.SplitTriggered then
 			data.MyReflection = true
@@ -2393,13 +2901,15 @@ function InvertedCrossTear:UpdateTearState(tear)
 	end
 	self:UpdateBirthrightHoming(tear)
 	self:DestroyPoop(tear)
-	self:UpdateSpiritSwordRotation(tear)
+	self:UpdateDirectionalTearRotation(tear)
+	self:UpdateDeathsTouchRotation(tear)
 	self:UpdateTechnology(tear)
 	self:UpdateDeadTooth(tear)
+	self:UpdateSpawnVisual(tear)
 
 	if data.Disappearing then
 		tear.Velocity = Vector.Zero
-		if spr:IsFinished(self:GetAnimationName(tear, 'Disappear')) then
+		if self:UpdateDisappearVisual(tear) then
 			tear:Die()
 		end
 		return
@@ -2410,11 +2920,6 @@ function InvertedCrossTear:UpdateTearState(tear)
 		if self:TryResumePopFlight(tear) then return end
 		tear.FallingAcceleration = 0
 		return
-	end
-
-	--Spawn结束后切换至Idle
-	if spr:IsFinished(self:GetAnimationName(tear, 'Spawn')) then
-		spr:Play(self:GetAnimationName(tear, 'Idle'), true)
 	end
 
 	--反重力等待不触发飞行碰撞、圣光、距离缩放或FlightTime消耗
@@ -2507,39 +3012,14 @@ function InvertedCrossTear:UpdateTearState(tear)
 	end
 end
 
---堕落形态下,飞行中的引弹每帧都恢复为初始速度的三倍
-function InvertedCrossTear:EnforceBlackFormFlightSpeed(tear)
-	local data = self:GetData(tear)
-	if data.Disappearing or data.WaitingForNaturalDeath then return end
-	local isFlying = not data.IsFloating
-		or (data.IsRemoteControl and data.RemoteControlMoving)
-	if not isFlying then return end
-
-	local player = self:GetPlayer(tear)
-	if not self:IsBlackForm(player) then return end
-	if data.MomsKnifeFlight or data.TinyPlanetOrbitActive
-	or (not data.IsRemoteControl
-	and player:HasCollectible(CollectibleType.COLLECTIBLE_MOMS_KNIFE)) then return end
-	local direction = tear.Velocity
-	if direction:Length() <= 0.001 then
-		direction = data.AimDirection or data.TinyPlanetDirection
-			or data.MomsKnifeDirection or Vector(1, 0)
-	end
-	if direction:Length() <= 0.001 then return end
-
-	local speed = math.max(1, data.ReleaseSpeed or self.FlightInfo.DefaultSpeed)
-		* self.BlackFormInfo.SpeedMultiplier
-	data.FlightSpeed = speed
-	tear.Velocity = direction:Normalized() * speed
-end
-
 function InvertedCrossTear:OnTearUpdate(tear)
+	if not tear:Exists() or tear:IsDead() then return end
+	if self:GetData(tear).DirectSequence then return end
 	self:UpdateTearState(tear)
-	self:EnforceBlackFormFlightSpeed(tear)
 end
 InvertedCrossTear:AddCallback(ModCallbacks.MC_POST_TEAR_UPDATE, 'OnTearUpdate', InvertedCrossTear.Variant)
 
---彼列之眼:首次接触敌人后永久提高本枚引弹的伤害和尺寸,并染红
+	--彼列之眼:首次接触敌人后永久提高本枚引弹的伤害和尺寸,并染红圣光
 function InvertedCrossTear:TryApplyEyeOfBelial(tear, player)
 	if not player or not player:HasCollectible(CollectibleType.COLLECTIBLE_EYE_OF_BELIAL) then return end
 
@@ -2551,8 +3031,27 @@ function InvertedCrossTear:TryApplyEyeOfBelial(tear, player)
 	data.DamageMultiplier = data.DamageMultiplier * info.DamageMultiplier
 	data.BelialScaleMultiplier = info.ScaleMultiplier
 	self:UpdateChargeScale(tear, player, data.ChargeRatio)
-	tear.Color = info.Color
+	data.HolyLightColor = info.Color
 	data.HolyLightHoming = true
+end
+
+function InvertedCrossTear:TryApplyDeathsTouchBleed(tear, player, enemy)
+	if not player or self:GetAnimationName(tear, 'Idle') ~= 'DeathsTouch' then return end
+	local data = self:GetData(tear)
+	local isFlying = not data.IsFloating
+		or (data.IsRemoteControl and data.RemoteControlMoving)
+	if not isFlying then return end
+
+	data.DeathsTouchBleedHits = data.DeathsTouchBleedHits or {}
+	local hash = GetPtrHash(enemy)
+	if data.DeathsTouchBleedHits[hash] then return end
+	data.DeathsTouchBleedHits[hash] = true
+
+	local duration = self.DeathsTouchInfo.BleedDuration
+	enemy:AddBleeding(EntityRef(player), duration)
+	if enemy:GetBleedingCountdown() < duration then
+		enemy:SetBleedingCountdown(duration)
+	end
 end
 
 --仅作引导,不执行原版眼泪碰撞伤害;普通火和红火除外
@@ -2563,9 +3062,15 @@ function InvertedCrossTear:PreTearCollision(tear, collider)
 
 	if self._Ents:IsEnemy(collider) then
 		local player = self:GetPlayer(tear)
+		local data = self:GetData(tear)
+		local isFlying = not data.IsFloating or (data.IsRemoteControl and data.RemoteControlMoving)
 		self:TryAddDeadEyeCharge(tear, player)
+		self:TryApplyDeathsTouchBleed(tear, player, collider)
 		if self:TryTriggerHaemolacriaImpact(tear, player) then return end
-		self:TryTriggerImpactCompatibilities(tear, player, collider.Position, collider)
+		--悬浮血泪不能绕过引爆函数,再经通用落点兼容产生分裂
+		if isFlying or not data.HasHaemolacria then
+			self:TryTriggerImpactCompatibilities(tear, player, collider.Position, collider)
+		end
 		self:TryApplyEyeOfBelial(tear, player)
 	end
 

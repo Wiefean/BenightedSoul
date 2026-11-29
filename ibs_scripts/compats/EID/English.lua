@@ -1292,7 +1292,7 @@ local itemEID={
 	name='Hyper Block',
 	info='Gain 3-second sheild, and a soul or falsehood'..
 		 '#Before taking damage, charge 1~3 meters; If the damage is penalt and the charge is full, automatically trigger this item'..
-		 '#3 times limit; Recover 1 when clearing {{BossRoom}}Boss Room'..
+		 '#3 times limit; Recover 1 time and full charge when clearing {{BossRoom}}Boss Room'..
 		 '#!!! {{ColorYellow}}Remove when exhausted{{CR}}',
 	virtue='Before taking damage, charge 1 meter more',
 	belial='No special effect',
@@ -2059,8 +2059,8 @@ local trinketEID={
 
 [IBS_TrinketID.GamblersEye]={
 	name="GamblersEye",
-	info="Touching a non-quest collectible whose quality belows {{Quality1}}1 rerolls it, but 20% chance to remove it",
-	mult={findReplace = {'{{Quality1}}1', '{{Quality2}}2', '{{Quality2}}2'}}
+	info="Touching a non-quest item with {{Quality1}}Q1 or below rerolls it#If the item if its quality becomes lower, give it to Isaac",
+	mult={findReplace = {'{{Quality1}}Q1', '{{Quality2}}Q2', '{{Quality3}}Q3'}}
 },
 
 [IBS_TrinketID.BaconSaver]={
@@ -2680,6 +2680,28 @@ local cardEID={
 
 }
 --------------------------------------------------------
+--------------------------Pill--------------------------
+--------------------------------------------------------
+local pillEID={
+
+[IBS_PocketID.Kyushin] = {
+	name='Kyushin',
+	info='Spawn a random heart#If used before, remove 1 {{BrokenHeart}}Broken Heart, and spawn another random heart',
+	horseInfo='Spawn 2 random hearts#Remove 1 {{BrokenHeart}}Broken Heart',
+	class="2+",
+	mimicCharge = 6,
+},
+
+[IBS_PocketID.Kaspersky] = {
+	name='Kaspersky',
+	info='Reset broken machines',
+	horseInfo='Transform broken machines into {{CraneGame}}Crane Game',
+	class="1+",
+	mimicCharge = 4,
+},
+
+}
+--------------------------------------------------------
 --------------------------Slot--------------------------
 --------------------------------------------------------
 local slotEID = {
@@ -2721,5 +2743,6 @@ return {
 	ItemEID = itemEID,
 	TrinketEID = trinketEID,
 	CardEID = cardEID,
+	PillEID = pillEID,
 	SlotEID = slotEID,
 }

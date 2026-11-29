@@ -15,10 +15,12 @@ mod.IBS_Player = {
 	BEve = Load('beve'),
 	BSamson = Load('bsamson'),
 	BAzazel = Load('bazazel'),
+	BLazarus = Load('blazarus'),
 	BEden = Load('beden'),
 	BLost = Load('blost'),
 	BKeeper = Load('bkeeper'),
 	BApollyon = Load('bapollyon'),
 	BForgotten = Load('bforgotten'),
+	BBeth = Load('bbeth'),
 }
 

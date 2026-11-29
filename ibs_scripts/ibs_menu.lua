@@ -908,6 +908,18 @@ mod:AddPriorityCallback(ModCallbacks.MC_POST_GAME_STARTED, 7^10, function(_,isCo
 		end	
 	end
 end)
+mod:AddPriorityCallback(ModCallbacks.MC_POST_GAME_END, 7^10, function(_,isDead)
+	if isDead then
+		local playerType = mod:GetBenightedRun()
+		if playerType > 0 then		
+			mod:SetBenightedRun(playerType)
+			mod:SaveIBSData()
+		end
+	else
+		mod:SetBenightedRun(-1)
+		mod:SaveIBSData()
+	end
+end)
 
 do--挑战解锁检测
 

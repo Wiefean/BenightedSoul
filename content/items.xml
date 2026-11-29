@@ -128,7 +128,7 @@
 	<passive id="126" cache="damage" name="Red Hook" description="Dark crit!" gfx="red_hook.png" quality="1" craftquality="1" tags="offensive" />
 	<passive id="127" cache="speed" name="OvO" description="20 combo!" gfx="ovo.png" quality="3" craftquality="3" tags="offensive summonable tearsup dead" />
 	<active id="128" name="Danish Gambit" description="Sacrifice for the better" chargetype="special" maxcharges="4" initcharge="0" gfx="danish_gambit.png" quality="2" craftquality="2" shopprice="10" tags="offensive nocantrip" customtags="nometronome" />
-	<active id="129" name="Hyper Block" description="Block damage with superpower" chargetype="special" maxcharges="8" initcharge="0" gfx="hyper_block.png" quality="2" craftquality="2" tags="nolostbr" />
+	<active id="129" name="Hyper Block" description="Block damage with superpower" chargetype="special" maxcharges="8" initcharge="0" gfx="hyper_block.png" quality="2" craftquality="2" tags="nocantrip" />
 	<passive id="130" cache="damage" name="Fusion Hammer" description="Power of never-let-go" gfx="fusion_hammer.png" quality="2" craftquality="2" tags="offensive" />
 	<passive id="131" cache="damage" name="Sangen Summoning" description="Damage resistance + unknown potential" gfx="sangen_summoning.png" quality="2" craftquality="2" tags="offensive" />
 	<active id="132" name="Peace Pipe" description="Cleanse your mind" gfx="peace_pipe.png" quality="3" craftquality="1" tags="offensive nocantrip nochallenge" customtags="nometronome" />
@@ -277,7 +277,7 @@
 	<trinket name="Envy To Win" description="...---..." gfx="envy_to_win.png" />
 	<trinket name="Bulky Worm" description="So big!" gfx="bulky_worm.png" />
 	<trinket name="Modeling Clay II" description="Need reference" gfx="modeling_clay2.png" />
-	<trinket name="Samson State" description="" gfx="samson_state.png" />
+	<trinket name="Samson State" description="" gfx="samson_state.png" hidden="true" />
 	<trinket name="Lithium Battery" description="Cost to Charge" gfx="lithium_battery.png" />
 	<trinket name="Defensive Crown" description="Charge Armor" gfx="defensive_crown.png" />
 

@@ -39,6 +39,14 @@ BAzazel.BlackFormInfo = {
 	ChargeGainMultiplier = 2,
 	ChargeOnSwingRatio = 0.2,
 	SwingColor = Color(1, 0.15, 0.15, 1, 0, 0, 0),
+	SmileyBombType = EntityType.ENTITY_PICKUP,
+	SmileyBombVariant = PickupVariant.PICKUP_BOMB,
+	SmileyBombSubTypes = {
+		[3] = true,
+		[5] = true,
+		[6] = true,
+	},
+	BombExplosionWindow = 15, --引爆倒计时剩余帧数
 }
 BAzazel.ProgressHintDuration = 30
 
@@ -117,8 +125,6 @@ function BAzazel:SpawnBlackFormTransitionEffect(player, enteringBlack)
 
 	if enteringBlack then
 		player:AddBlackHearts(6)
-	else
-		player:GetEffects():RemoveCollectibleEffect(82) --深渊领主(仅用于改肤色)
 	end
 
 	local entity = Isaac.Spawn(EntityType.ENTITY_EFFECT, EffectVariant.POOF02, 1,
@@ -142,13 +148,13 @@ function BAzazel:SpawnBlackFormTransitionEffect(player, enteringBlack)
 end
 
 
---常态与黑色形态使用相同的玩家动画结构,仅切换图集ANM2
 local SpriteDefaultPath = "gfx/001.000_player.anm2"
 local SpritePath = 'gfx/ibs/characters/player_bazazel.anm2'
-local SpritePath2 = 'gfx/ibs/characters/player_bazazel_black.anm2'
+local SpritePath2 = 'gfx/ibs/characters/player_bazazel2.anm2'
 local SheetPath = 'gfx/ibs/characters/costumes/players/bazazel/bazazel.png'
-local SheetPath2 = 'gfx/ibs/characters/costumes/players/bazazel/bazazel_black.png'
-local BlackWingsCostume = Isaac.GetCostumeIdByPath('gfx/ibs/characters/bazazel_wings_black.anm2')
+local SheetPath2 = 'gfx/ibs/characters/costumes/players/bazazel/bazazel2.png'
+local Costume = Isaac.GetCostumeIdByPath('gfx/ibs/characters/bazazel_costume.anm2')
+local Costume2 = Isaac.GetCostumeIdByPath('gfx/ibs/characters/bazazel_costume2.anm2')
 
 --更新贴图
 function BAzazel:__UpdatePlayerSprite(player, data)
@@ -202,9 +208,11 @@ function BAzazel:__UpdatePlayerSprite(player, data)
 		
 		--调整装扮
 		if sprState == 1 or sprState == 3 then
-			player:TryRemoveNullCostume(BlackWingsCostume)
+			player:TryRemoveNullCostume(Costume2)
+			player:AddNullCostume(Costume)
 		elseif sprState == 2 or sprState == 4 then
-			player:AddNullCostume(BlackWingsCostume)
+			player:TryRemoveNullCostume(Costume)
+			player:AddNullCostume(Costume2)
 		end
 	end	
 end
@@ -513,7 +521,61 @@ function BAzazel:GetChargeGain(player, amount)
 	return amount
 end
 
---堕落形态近战命中时立刻补充20%最大蓄力
+function BAzazel:ApplyBlackFormSwingHit(player, source, swing, data, entity)
+	if not entity or not entity:Exists() or entity:IsDead() then return end
+
+	--只有活跃敌人才进入伤害、异端标记和命中蓄力结算;其他目标走独立交互
+	local isEnemy = entity:IsActiveEnemy() and self._Ents:IsEnemy(entity, true)
+	local isFireplace = entity.Type == EntityType.ENTITY_FIREPLACE
+		and entity.Variant >= 0 and entity.Variant <= 1
+	local isSmileyBomb = self:IsSmileyBomb(entity)
+	local isBomb = entity.Type == EntityType.ENTITY_BOMB or isSmileyBomb
+	local pickup = entity:ToPickup()
+	if not isEnemy and not isFireplace and not isBomb and not pickup then return end
+	if pickup and not isSmileyBomb
+	and (pickup.Wait > 0 or pickup:GetSprite():IsPlaying('Appear')) then return end
+
+	local hash = GetPtrHash(entity)
+	if swing.Hits[hash] then return end
+	swing.Hits[hash] = true
+
+	--与引弹一致,普通火堆和红火直接秒杀,但不施加标记或补充蓄力
+	if isFireplace then
+		entity:TakeDamage(math.max(1, entity.HitPoints), 0, EntityRef(player), 0)
+		return
+	end
+
+	if isEnemy then
+		mod.IBS_Effect.BAzazelCrackTheSkyMark:Apply(entity, player)
+		entity:TakeDamage(swing.Damage, 0, EntityRef(player), 0)
+		if swing.Knockback > 0 and source and source:Exists() then
+			entity:AddVelocity((entity.Position - source.Position):Resized(swing.Knockback))
+		end
+
+		if not swing.ChargeGranted and data and data.MaxCharge > 0 then
+			swing.ChargeGranted = true
+			data.Charge = math.min(data.MaxCharge,
+				(data.Charge or 0)
+				+ data.MaxCharge * self.BlackFormInfo.ChargeOnSwingRatio)
+		end
+		if not swing.SelfBounced then
+			swing.SelfBounced = true
+			player:AddVelocity((player.Position - entity.Position):Resized(3))
+		end
+	elseif swing.Knockback > 0 and source and source:Exists() then
+		entity:AddVelocity((entity.Position - source.Position):Resized(swing.Knockback / 2))
+	end
+end
+
+function BAzazel:IsSmileyBomb(entity)
+	local info = self.BlackFormInfo
+	return entity
+		and entity.Type == info.SmileyBombType
+		and entity.Variant == info.SmileyBombVariant
+		and info.SmileyBombSubTypes[entity.SubType] == true
+end
+
+--堕落形态挥砍在特效存活期间持续判定,每个实体对本次挥砍只结算一次
 function BAzazel:DoBlackFormSwing(player, data, source, aimAngle)
 	local direction = Vector.FromAngle(aimAngle or 0)
 	if not self:IsBlackForm(player) or not source or not source:Exists() then return end
@@ -525,32 +587,92 @@ function BAzazel:DoBlackFormSwing(player, data, source, aimAngle)
 		scale = scale * math.min(1.5, percent)
 	end	
 	
-	local targets, effect = mod.IBS_Effect.Swing:DoSwing({
+	local swingScale = 1.4 * scale
+	local damage = player.Damage * 3
+	local swingInfo = {
 		Spawner = player,
 		AimingVector = direction,
 		Position = source.Position,
 		Color = self.BlackFormInfo.SwingColor,
-		Scale = 1.4 * scale, --判定半径、攻击偏移和特效尺寸同步翻倍
-		Damage = player.Damage * 3,
-		BounceSpeed = self.BlackFormInfo.SwingKnockback,
-		SelfBounceSpeed = 3,
+		Scale = swingScale, --判定半径、攻击偏移和特效尺寸同步翻倍
+		Damage = 0,
+		BounceSpeed = 0,
+		SelfBounceSpeed = 0,
 		ClearProj = true,
 		CollectPickup = true,
 		FollowEntity = source,
-	})
+	}
+	local attackPosition = mod.IBS_Effect.Swing:GetAttackPos(source.Position,
+		direction, 30, swingScale, mod.IBS_Effect.Swing.DefaultPositionOffsets)
+	local targets, effect = mod.IBS_Effect.Swing:DoSwing(swingInfo)
+
+	local swing = {
+		Effect = effect and EntityPtr(effect) or nil,
+		Offset = attackPosition - source.Position,
+		Direction = direction,
+		Radius = 30 * swingScale,
+		Damage = damage,
+		Knockback = self.BlackFormInfo.SwingKnockback,
+		Hits = {},
+	}
+
+	data.BlackFormSwings = data.BlackFormSwings or {}
+	table.insert(data.BlackFormSwings, swing)
+	self:UpdateBlackFormSwing(player, source, swing, data)
 	sfx:Play(494, 0.6, 2, false, 1.6)
-	local hitEnemy = false
+	return targets, effect
+end
+
+function BAzazel:UpdateBlackFormSwing(player, source, swing, data)
+	local attackPosition = source.Position + swing.Offset
+	local targets = self:FindBlackFormSwingTargets(attackPosition, swing.Radius,
+		swing.Direction)
 	for _, entity in ipairs(targets) do
-		if self._Ents:IsEnemy(entity) then
-			hitEnemy = true
-			mod.IBS_Effect.BAzazelCrackTheSkyMark:Apply(entity, player)
+		self:ApplyBlackFormSwingHit(player, source, swing, data, entity)
+	end
+end
+
+function BAzazel:FindBlackFormSwingTargets(position, radius, direction)
+	local targets = mod.IBS_Effect.Swing:FindTargets(position, radius, direction)
+	local included = {}
+	for _, entity in ipairs(targets) do
+		included[GetPtrHash(entity)] = true
+	end
+
+	for _, entity in ipairs(Isaac.GetRoomEntities()) do
+		local bomb = entity:ToBomb()
+		local isSmileyBomb = self:IsSmileyBomb(entity)
+		local isAboutToExplode = bomb
+			and bomb:GetExplosionCountdown() <= self.BlackFormInfo.BombExplosionWindow
+		local hash = GetPtrHash(entity)
+		if (isSmileyBomb or isAboutToExplode) and not included[hash]
+		and (entity.Position:Distance(position) - entity.Size) <= radius then
+			included[hash] = true
+			table.insert(targets, entity)
 		end
 	end
-	if hitEnemy and data.MaxCharge > 0 then
-		data.Charge = math.min(data.MaxCharge,
-			(data.Charge or 0) + data.MaxCharge * self.BlackFormInfo.ChargeOnSwingRatio)
+	return targets
+end
+
+function BAzazel:UpdateBlackFormSwingHits(player, data, source)
+	local swings = data.BlackFormSwings
+	if not swings then return end
+	if not player or not player:Exists() or not source or not source:Exists() then
+		data.BlackFormSwings = nil
+		return
 	end
-	return targets, effect
+
+	for index = #swings, 1, -1 do
+		local swing = swings[index]
+		local effect = swing.Effect and swing.Effect.Ref
+		if effect and effect:Exists() then
+			self:UpdateBlackFormSwing(player, source, swing, data)
+		else
+			table.remove(swings, index)
+		end
+	end
+
+	if #swings == 0 then data.BlackFormSwings = nil end
 end
 
 --高射速或准星在蓄满时自动释放
@@ -684,7 +806,7 @@ function BAzazel:UpdateAimAngle(player, data, instant, source)
 	return data.AimAngle
 end
 
---清理失效引用,只保留仍在悬浮的引导弹
+--纯查询仍在悬浮的引导弹;清理必须由蓄力状态机在判定后显式执行
 function BAzazel:GetHeldTears(data)
 	local tears = {}
 	for _, tear in ipairs(data.InvertedCrossTears) do
@@ -695,8 +817,58 @@ function BAzazel:GetHeldTears(data)
 			end
 		end
 	end
-	data.InvertedCrossTears = tears
 	return tears
+end
+
+--引弹被外部兼容移除会打断蓄力,必须等待完整射击间隔后才能重新生成
+function BAzazel:ApplyChargeInterruptCooldown(player, data)
+	data.ChargeCooldown = math.max(
+		data.ChargeCooldown or 0,
+		math.max(1, player.MaxFireDelay))
+	data.ChargeInterrupted = true
+end
+
+function BAzazel:UpdateChargeCooldown(player, data)
+	local ignoreChargeCooldown = (player:HasCollectible(CollectibleType.COLLECTIBLE_SPIRIT_SWORD)
+		or player:HasCollectible(CollectibleType.COLLECTIBLE_CHOCOLATE_MILK))
+	if ignoreChargeCooldown and not data.ChargeInterrupted then
+		data.ChargeCooldown = 0
+	else
+		data.ChargeCooldown = math.max(0, (data.ChargeCooldown or 0) - 1)
+		if data.ChargeCooldown <= 0 then
+			data.ChargeInterrupted = nil
+		end
+	end
+	return ignoreChargeCooldown
+end
+
+--食泪症等原版机制可能直接移除悬浮引弹,必须在实体移除当帧中断当前蓄力
+function BAzazel:OnInvertedCrossTearRemoved(tear)
+	if not tear or tear.Type ~= EntityType.ENTITY_TEAR
+	or game:GetRoom():GetFrameCount() <= 0 then return end
+
+	local tearHash = GetPtrHash(tear)
+	for playerIndex = 0, game:GetNumPlayers() - 1 do
+		local player = Isaac.GetPlayer(playerIndex)
+		if player and player:Exists() and player:GetPlayerType() == self.ID then
+			for _, source in ipairs(self:GetAttackSources(player)) do
+				if source and source:Exists() then
+					local data = self:GetTempData(source)
+					for index, heldTear in ipairs(data.InvertedCrossTears) do
+						local sameTear = heldTear == tear
+							or (heldTear and heldTear:Exists() and GetPtrHash(heldTear) == tearHash)
+						if sameTear then
+							table.remove(data.InvertedCrossTears, index)
+							if #data.InvertedCrossTears <= 0 then
+								self:ApplyChargeInterruptCooldown(player, data)
+							end
+							return
+						end
+					end
+				end
+			end
+		end
+	end
 end
 
 --开始蓄力时一次性抽取多射数量与弹道,本次蓄力不再重复随机
@@ -718,10 +890,28 @@ function BAzazel:SpawnInvertedCrossTears(player, data, source)
 
 	if #data.InvertedCrossTears > 0 then
 		data.MaxCharge = self:GetChargeTime(player)
-		data.Charge = 0
-		self:DoBlackFormSwing(player, data, source, aimAngle)
+		--堕落形态保留本次挥砍命中已经补充的蓄力,不能在生成悬浮引弹时清零
+		data.Charge = self:IsBlackForm(player)
+			and math.max(0, math.min(data.MaxCharge, data.Charge or 0)) or 0
 	end
 	return data.InvertedCrossTears
+end
+
+--堕落形态普通攻击保留独立近战:按住攻击键时严格按射击延迟挥砍,点按不绕过冷却
+function BAzazel:UpdateBlackFormMelee(player, data, source)
+	if not self:IsBlackForm(player) then return end
+	source = source or self:GetAttackSource(player)
+	data.MaxCharge = self:GetChargeTime(player)
+	data.Charge = math.max(0, math.min(data.MaxCharge, data.Charge or 0))
+	data.BlackFormMeleeCooldown = math.max(0, (data.BlackFormMeleeCooldown or 0) - 1)
+
+	local firing = self:IsFiring(player)
+		and not Input.IsActionPressed(ButtonAction.ACTION_MAP, player.ControllerIndex)
+	if firing and data.BlackFormMeleeCooldown <= 0 then
+		local aimAngle = self:UpdateAimAngle(player, data, true, source)
+		self:DoBlackFormSwing(player, data, source, aimAngle)
+		data.BlackFormMeleeCooldown = math.max(1, player.MaxFireDelay)
+	end
 end
 
 --悬浮在攻击方向及其多眼偏移方向,只使用蓄力开始时锁定的弹道
@@ -790,7 +980,9 @@ function BAzazel:ChangeAttackMode(player, data, mode)
 	data.AttackMode = mode
 	data.Charge = 0
 	data.MaxCharge = mode and self:GetChargeTime(player) or 0
-	data.ChargeCooldown = 0
+	if not data.ChargeInterrupted then
+		data.ChargeCooldown = 0
+	end
 	data.AimAngle = nil
 end
 
@@ -830,27 +1022,16 @@ end
 --整组共用一份蓄力;各引弹沿锁定的偏移方向移动,停止后统一消失并进入冷却(英灵剑除外)
 function BAzazel:UpdateRemoteControl(player, data, source)
 	source = source or self:GetAttackSource(player)
-	local ignoreChargeCooldown = (player:HasCollectible(CollectibleType.COLLECTIBLE_SPIRIT_SWORD)
-		or player:HasCollectible(CollectibleType.COLLECTIBLE_CHOCOLATE_MILK))
 	data.MaxCharge = self:GetChargeTime(player)
 	data.Charge = math.max(0, math.min(data.MaxCharge, data.Charge or 0))
-	if ignoreChargeCooldown then
-		data.ChargeCooldown = 0
-	else
-		data.ChargeCooldown = math.max(0, (data.ChargeCooldown or 0) - 1)
-	end
+	local ignoreChargeCooldown = self:UpdateChargeCooldown(player, data)
 
 	local firing = self:IsFiring(player)
 	--相反射击方向抵消时没有有效指挥方向,视为松手蓄力,避免生成后同帧销毁并循环
 	if firing and self:GetAimingVector(player, source, source.Position):Length() <= 0 then
 		firing = false
 	end
-	local hadTears = #data.InvertedCrossTears > 0
 	local tears = self:GetHeldTears(data)
-	--整组被外部移除时同样进入冷却,且每次消失只设置一次;英灵剑始终跳过
-	if hadTears and #tears <= 0 and not ignoreChargeCooldown then
-		data.ChargeCooldown = math.max(data.ChargeCooldown, math.max(1, player.MaxFireDelay))
-	end
 
 	if firing and #tears <= 0 and data.ChargeCooldown <= 0 then
 		tears = self:SpawnRemoteControlTears(player, data, source)
@@ -969,81 +1150,6 @@ function BAzazel:UpdateNeptune(player, data, source)
 	end
 end
 
---堕落形态普通攻击不生成悬浮引弹:隐身蓄力完成后直接生成并发射
-function BAzazel:FireBlackFormDirectTears(player, data, source, chargeRatio)
-	source = source or self:GetAttackSource(player)
-	chargeRatio = math.max(0, math.min(1, chargeRatio or 0))
-	local aimAngle = self:UpdateAimAngle(player, data, true, source)
-	data.SpecialDirections = self:GetSpecialDirections(player)
-	local directions = self:GetInvertedCrossDirections(player, data.SpecialDirections)
-	local fired = false
-	for _, directionOffset in ipairs(directions) do
-		local direction = Vector.FromAngle(aimAngle + directionOffset)
-		local position = source.Position + InitInfo.PositionOffset
-			+ direction * (InitInfo.OffsetLength + 15)
-		local tear = InvertedCrossTear:Spawn(player, position, directionOffset, source)
-		if tear then
-			fired = true
-			InvertedCrossTear:UpdateChargeScale(tear, player, chargeRatio)
-			InvertedCrossTear:Release(tear, direction, InitInfo.ShotSpeedMul,
-				player.TearRange * InitInfo.RangeMul * chargeRatio, chargeRatio, player,
-				nil, nil, true)
-
-			if player:HasCollectible(CollectibleType.COLLECTIBLE_LEAD_PENCIL) then
-				data.PencilCount = (data.PencilCount or 0) + 1
-				if data.PencilCount >= 15 then
-					data.PencilCount = data.PencilCount - 15
-					self:FirePencilTears(player, data, chargeRatio, source, false)
-				end
-			end
-		end
-	end
-	if not fired then return false end
-
-	self:QueueTrailingTears(player, data, aimAngle, chargeRatio, source, false)
-	data.InvertedCrossTears = {}
-	data.SpecialDirections = nil
-	data.DirectionOffsets = nil
-	data.Charge = 0
-	data.MaxCharge = 0
-	data.ChargeCooldown = 0
-	return true
-end
-
-function BAzazel:UpdateBlackFormDirectAttack(player, data, source)
-	source = source or self:GetAttackSource(player)
-	data.MaxCharge = self:GetChargeTime(player)
-	data.Charge = math.max(0, math.min(data.MaxCharge, data.Charge or 0))
-	--近战冷却独立于攻击键,松手后仍持续恢复
-	data.BlackFormMeleeCooldown = math.max(0, (data.BlackFormMeleeCooldown or 0) - 1)
-	data.ChargeCooldown = 0
-
-	local firing = self:IsFiring(player)
-		and not Input.IsActionPressed(ButtonAction.ACTION_MAP, player.ControllerIndex)
-	if firing and data.BlackFormMeleeCooldown <= 0 then
-		local aimAngle = self:UpdateAimAngle(player, data, true, source)
-		self:DoBlackFormSwing(player, data, source, aimAngle)
-		data.BlackFormMeleeCooldown = math.max(1, player.MaxFireDelay)
-	end
-
-	if firing then
-		data.Charge = math.min(data.MaxCharge,
-			data.Charge + self:GetChargeGain(player, 1))
-		if data.Charge >= data.MaxCharge and self:ShouldAutoRelease(player) then
-			self:FireBlackFormDirectTears(player, data, source, 1)
-		end
-	elseif data.Charge > 0 then
-		if data.Charge >= data.MaxCharge then
-			self:FireBlackFormDirectTears(player, data, source, 1)
-		else
-			data.Charge = 0
-			data.MaxCharge = 0
-		end
-	else
-		data.MaxCharge = 0
-	end
-end
-
 --铅笔触发时额外释放8枚随机方向的引导弹
 function BAzazel:FirePencilTears(player, data, chargeRatio, source, autoRelease)
 	source = source or self:GetAttackSource(player)
@@ -1130,11 +1236,15 @@ function BAzazel:UpdateCursedEyeTears(player, data, source)
 			local direction = Vector.FromAngle(shot.AimAngle)
 			local position = source.Position + InitInfo.PositionOffset
 				+ direction * (InitInfo.OffsetLength + 15)
+			local fired
 			local tear = InvertedCrossTear:Spawn(player, position, 0, source)
 			if tear then
+				fired = true
 				InvertedCrossTear:UpdateChargeScale(tear, player, shot.ChargeRatio)
 				InvertedCrossTear:Release(tear, direction, InitInfo.ShotSpeedMul,
 					shot.Range, shot.ChargeRatio, player, shot.AutoRelease, nil, true)
+			end
+			if fired then
 				table.remove(shots, index)
 			else
 				shot.Delay = 1
@@ -1308,13 +1418,20 @@ function BAzazel:UpdateAttack(player, source)
 		end
 	end
 
+	self:UpdateBlackFormSwingHits(player, data, source)
 	self:UpdateCursedEyeTears(player, data, source)
 	self:UpdateTrisagionTears(player, data, source)
+
+	local hadTears = #data.InvertedCrossTears > 0
+	local tears = self:GetHeldTears(data)
+	if hadTears and #tears <= 0 then
+		data.InvertedCrossTears = {}
+		self:ApplyChargeInterruptCooldown(player, data)
+	end
 	
 	--额外动画期间冻结蓄力状态,避免松手或模式切换提前释放/清零当前蓄力
 	if not player:IsExtraAnimationFinished() then
 		if not (data.AttackMode or false) then
-			local tears = self:GetHeldTears(data)
 			if #tears > 0 then
 				self:UpdateFloatingTears(player, data, source)
 			end
@@ -1333,19 +1450,10 @@ function BAzazel:UpdateAttack(player, source)
 		self:UpdateNeptune(player, data, source)
 		return
 	end
-	if self:IsBlackForm(player) then
-		self:UpdateBlackFormDirectAttack(player, data, source)
-		return
-	end
 
+	self:UpdateBlackFormMelee(player, data, source)
 	local firing = self:IsFiring(player)
-	local tears = self:GetHeldTears(data)
-	if (player:HasCollectible(CollectibleType.COLLECTIBLE_SPIRIT_SWORD)
-		or player:HasCollectible(CollectibleType.COLLECTIBLE_CHOCOLATE_MILK)) then
-		data.ChargeCooldown = 0
-	else
-		data.ChargeCooldown = math.max(0, (data.ChargeCooldown or 0) - 1)
-	end
+	self:UpdateChargeCooldown(player, data)
 
 	if firing and not Input.IsActionPressed(ButtonAction.ACTION_MAP, player.ControllerIndex) then
 		if #tears <= 0 and data.ChargeCooldown <= 0 then
@@ -1377,15 +1485,10 @@ function BAzazel:OnPlayerUpdate(player)
 			self:UpdateAttack(player, source)
 		end
 	end
-	
-	if self:IsBlackForm(player) then	
-		local effects = player:GetEffects()
-		if not effects:HasCollectibleEffect(82) then
-			effects:AddCollectibleEffect(82) --深渊领主(仅用于改肤色)
-		end
-	end
 end
 BAzazel:AddCallback(ModCallbacks.MC_POST_PLAYER_UPDATE, 'OnPlayerUpdate', 0)
+BAzazel:AddCallback(ModCallbacks.MC_POST_ENTITY_REMOVE,
+	'OnInvertedCrossTearRemoved', EntityType.ENTITY_TEAR)
 
 --蓄力条
 function BAzazel:OnPlayerRender(player, offset)
@@ -1407,13 +1510,13 @@ function BAzazel:OnPlayerRender(player, offset)
 		charge = data.Charge or 0
 		maxCharge = data.MaxCharge > 0 and data.MaxCharge or self:GetChargeTime(player)
 	else
-		local charging = (#self:GetHeldTears(data) > 0 or self:IsBlackForm(player))
+		local charging = #self:GetHeldTears(data) > 0
 			and data.MaxCharge > 0 and data.Charge > 0
 		charge = charging and data.Charge or 0
 		maxCharge = charging and data.MaxCharge or self:GetChargeTime(player)
 	end
 
-	--特殊攻击和堕落形态显示无悬浮引弹蓄力,普通模式仅显示悬浮引弹充能
+	--特殊攻击待机时直接显示充能,普通模式仅显示真实悬浮引弹的充能
 	if charge > 0 and maxCharge > 0 then
 		if charge >= maxCharge then
 			local animation = bar:GetAnimation()
