@@ -45,13 +45,12 @@ Reverie
 
 
 Start cry!</description>
-    <version>0.13.6.0</version>
+    <version>0.13.5.2</version>
     <visibility>Public</visibility>
     <tag id="Lua"/>
     <tag id="Items"/>
     <tag id="Active Items"/>
     <tag id="Trinkets"/>
-    <tag id="Pills"/>
     <tag id="Cards"/>
     <tag id="Pickups"/>
     <tag id="Player Characters"/>
